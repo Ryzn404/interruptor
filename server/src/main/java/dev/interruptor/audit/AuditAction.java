@@ -1,0 +1,13 @@
+package dev.interruptor.audit;
+
+public enum AuditAction {
+    PROJECT_CREATED,
+    PROJECT_UPDATED,
+    ENVIRONMENT_CREATED,
+    ENVIRONMENT_DELETED,
+    SDK_KEY_ROTATED,
+    FLAG_CREATED,
+    FLAG_UPDATED,
+    FLAG_DELETED,
+    FLAG_CONFIG_UPDATED
+}

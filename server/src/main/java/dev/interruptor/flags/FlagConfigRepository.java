@@ -1,0 +1,18 @@
+package dev.interruptor.flags;
+
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface FlagConfigRepository extends JpaRepository<FlagConfig, Long> {
+
+    @Query("select c from FlagConfig c join fetch c.flag join fetch c.environment where c.flag.project.id = :projectId")
+    List<FlagConfig> findAllInProject(@Param("projectId") Long projectId);
+
+    @Query("select c from FlagConfig c join fetch c.flag where c.environment.id = :environmentId order by c.flag.key")
+    List<FlagConfig> findAllInEnvironment(@Param("environmentId") Long environmentId);
+
+    Optional<FlagConfig> findByFlagIdAndEnvironmentId(Long flagId, Long environmentId);
+}
