@@ -1,0 +1,15 @@
+{
+  "name": "interruptor",
+  "private": true,
+  "description": "Feature flags com servidor Java, SDK TypeScript e painel Next.js",
+  "license": "MIT",
+  "workspaces": [
+    "sdk-js"
+  ],
+  "scripts": {
+    "build:sdk": "npm run build -w interruptor-sdk",
+    "test": "npm test --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  }
+}

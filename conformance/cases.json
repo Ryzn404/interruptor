@@ -1,0 +1,1274 @@
+{
+  "version": 1,
+  "description": "Casos de avaliação compartilhados. O servidor Java (ConformanceTest) e o SDK TypeScript (conformance.test.ts) executam este mesmo arquivo: um caso que falha em qualquer linguagem quebra o build.",
+  "hash": {
+    "algorithm": "MurmurHash3_x86_32",
+    "input": "bytes UTF-8 de flagKey + \":\" + userKey",
+    "seed": 0,
+    "bucket": "hash como inteiro sem sinal de 32 bits, módulo 100",
+    "vectors": [
+      {
+        "input": "",
+        "seed": 0,
+        "expected": 0,
+        "hex": "00000000"
+      },
+      {
+        "input": "",
+        "seed": 1,
+        "expected": 1364076727,
+        "hex": "514e28b7"
+      },
+      {
+        "input": "",
+        "seed": 4294967295,
+        "expected": 2180083513,
+        "hex": "81f16f39"
+      },
+      {
+        "input": "\u0000\u0000\u0000\u0000",
+        "seed": 0,
+        "expected": 593689054,
+        "hex": "2362f9de"
+      },
+      {
+        "input": "a",
+        "seed": 2538058380,
+        "expected": 2141232806,
+        "hex": "7fa09ea6"
+      },
+      {
+        "input": "ab",
+        "seed": 2538058380,
+        "expected": 1955026322,
+        "hex": "74875592"
+      },
+      {
+        "input": "abc",
+        "seed": 2538058380,
+        "expected": 3360318173,
+        "hex": "c84a62dd"
+      },
+      {
+        "input": "aaaa",
+        "seed": 2538058380,
+        "expected": 1519878282,
+        "hex": "5a97808a"
+      },
+      {
+        "input": "Hello, world!",
+        "seed": 2538058380,
+        "expected": 612912314,
+        "hex": "24884cba"
+      },
+      {
+        "input": "ππππππππ",
+        "seed": 2538058380,
+        "expected": 3581961153,
+        "hex": "d58063c1"
+      },
+      {
+        "input": "The quick brown fox jumps over the lazy dog",
+        "seed": 2538058380,
+        "expected": 799549133,
+        "hex": "2fa826cd"
+      }
+    ],
+    "buckets": [
+      {
+        "flagKey": "novo-checkout",
+        "userKey": "usuario-1",
+        "expected": 7
+      },
+      {
+        "flagKey": "novo-checkout",
+        "userKey": "usuario-2",
+        "expected": 68
+      },
+      {
+        "flagKey": "novo-checkout",
+        "userKey": "usuario-3",
+        "expected": 20
+      },
+      {
+        "flagKey": "novo-checkout",
+        "userKey": "usuario-4",
+        "expected": 49
+      },
+      {
+        "flagKey": "novo-checkout",
+        "userKey": "usuario-5",
+        "expected": 98
+      },
+      {
+        "flagKey": "banner-promocao",
+        "userKey": "usuario-1",
+        "expected": 56
+      },
+      {
+        "flagKey": "liberacao-gradual",
+        "userKey": "joão-ç",
+        "expected": 5
+      },
+      {
+        "flagKey": "tema-escuro",
+        "userKey": "usuário-🚀",
+        "expected": 39
+      },
+      {
+        "flagKey": "a",
+        "userKey": "b",
+        "expected": 31
+      },
+      {
+        "flagKey": "flag-com-chave-bem-longa-para-varios-blocos",
+        "userKey": "3f2c9a7e-1b4d-4c8e-9f00-123456789abc",
+        "expected": 40
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "flag inexistente devolve o fallback false",
+      "flagKey": "nao-existe",
+      "flag": null,
+      "context": {
+        "userKey": "u1"
+      },
+      "fallback": false,
+      "expected": {
+        "value": false,
+        "reason": "FLAG_NOT_FOUND"
+      }
+    },
+    {
+      "name": "flag inexistente devolve o fallback true",
+      "flagKey": "nao-existe",
+      "flag": null,
+      "context": {
+        "userKey": "u1"
+      },
+      "fallback": true,
+      "expected": {
+        "value": true,
+        "reason": "FLAG_NOT_FOUND"
+      }
+    },
+    {
+      "name": "flag desligada devolve false mesmo com valor padrão true e rollout 100",
+      "flag": {
+        "key": "desligada",
+        "enabled": false,
+        "defaultValue": true,
+        "rolloutPercentage": 100,
+        "rules": []
+      },
+      "context": {
+        "userKey": "u1"
+      },
+      "expected": {
+        "value": false,
+        "reason": "DISABLED"
+      }
+    },
+    {
+      "name": "flag desligada ignora regras que batem",
+      "flag": {
+        "key": "desligada",
+        "enabled": false,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "country",
+            "operator": "equals",
+            "values": [
+              "BR"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "country": "BR"
+      },
+      "expected": {
+        "value": false,
+        "reason": "DISABLED"
+      }
+    },
+    {
+      "name": "ligada, sem regras e com rollout 100 libera para todos",
+      "flag": {
+        "key": "todos",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": []
+      },
+      "context": {
+        "userKey": "u1"
+      },
+      "expected": {
+        "value": true,
+        "reason": "IN_ROLLOUT"
+      }
+    },
+    {
+      "name": "rollout 0 não libera para ninguém",
+      "flag": {
+        "key": "ninguem",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 0,
+        "rules": []
+      },
+      "context": {
+        "userKey": "u1"
+      },
+      "expected": {
+        "value": false,
+        "reason": "OUT_OF_ROLLOUT"
+      }
+    },
+    {
+      "name": "rollout 100 libera mesmo sem userKey",
+      "flag": {
+        "key": "todos",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": []
+      },
+      "context": {},
+      "expected": {
+        "value": true,
+        "reason": "IN_ROLLOUT"
+      }
+    },
+    {
+      "name": "rollout parcial sem userKey fica de fora",
+      "flag": {
+        "key": "parcial",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 50,
+        "rules": []
+      },
+      "context": {
+        "country": "BR"
+      },
+      "expected": {
+        "value": false,
+        "reason": "OUT_OF_ROLLOUT"
+      }
+    },
+    {
+      "name": "rollout parcial com userKey vazio fica de fora",
+      "flag": {
+        "key": "parcial",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 99,
+        "rules": []
+      },
+      "context": {
+        "userKey": ""
+      },
+      "expected": {
+        "value": false,
+        "reason": "OUT_OF_ROLLOUT"
+      }
+    },
+    {
+      "name": "rollout 50: usuario-1 (bucket 30) fica dentro",
+      "flag": {
+        "key": "liberacao-gradual",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 50,
+        "rules": []
+      },
+      "context": {
+        "userKey": "usuario-1"
+      },
+      "expected": {
+        "value": true,
+        "reason": "IN_ROLLOUT"
+      }
+    },
+    {
+      "name": "rollout 50: usuario-3 (bucket 85) fica de fora",
+      "flag": {
+        "key": "liberacao-gradual",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 50,
+        "rules": []
+      },
+      "context": {
+        "userKey": "usuario-3"
+      },
+      "expected": {
+        "value": false,
+        "reason": "OUT_OF_ROLLOUT"
+      }
+    },
+    {
+      "name": "fronteira: bucket 29 com rollout 29 fica de fora",
+      "flag": {
+        "key": "liberacao-gradual",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 29,
+        "rules": []
+      },
+      "context": {
+        "userKey": "usuario-2"
+      },
+      "expected": {
+        "value": false,
+        "reason": "OUT_OF_ROLLOUT"
+      }
+    },
+    {
+      "name": "fronteira: bucket 29 com rollout 30 fica dentro",
+      "flag": {
+        "key": "liberacao-gradual",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 30,
+        "rules": []
+      },
+      "context": {
+        "userKey": "usuario-2"
+      },
+      "expected": {
+        "value": true,
+        "reason": "IN_ROLLOUT"
+      }
+    },
+    {
+      "name": "userKey com acento usa os bytes UTF-8 (bucket 5)",
+      "flag": {
+        "key": "liberacao-gradual",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 6,
+        "rules": []
+      },
+      "context": {
+        "userKey": "joão-ç"
+      },
+      "expected": {
+        "value": true,
+        "reason": "IN_ROLLOUT"
+      }
+    },
+    {
+      "name": "regras batem mas usuario-2 (bucket 68) fica fora do rollout: recebe false, não o valor padrão",
+      "flag": {
+        "key": "novo-checkout",
+        "enabled": true,
+        "defaultValue": true,
+        "rolloutPercentage": 50,
+        "rules": [
+          {
+            "attribute": "country",
+            "operator": "in",
+            "values": [
+              "BR",
+              "PT"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "usuario-2",
+        "country": "BR"
+      },
+      "expected": {
+        "value": false,
+        "reason": "OUT_OF_ROLLOUT"
+      }
+    },
+    {
+      "name": "regras batem e usuario-1 (bucket 7) fica dentro do rollout",
+      "flag": {
+        "key": "novo-checkout",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 50,
+        "rules": [
+          {
+            "attribute": "country",
+            "operator": "in",
+            "values": [
+              "BR",
+              "PT"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "usuario-1",
+        "country": "PT"
+      },
+      "expected": {
+        "value": true,
+        "reason": "IN_ROLLOUT"
+      }
+    },
+    {
+      "name": "equals bate com texto idêntico",
+      "flag": {
+        "key": "pais",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "country",
+            "operator": "equals",
+            "values": [
+              "BR"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "country": "BR"
+      },
+      "expected": {
+        "value": true,
+        "reason": "IN_ROLLOUT"
+      }
+    },
+    {
+      "name": "equals diferencia maiúsculas de minúsculas",
+      "flag": {
+        "key": "pais",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "country",
+            "operator": "equals",
+            "values": [
+              "BR"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "country": "br"
+      },
+      "expected": {
+        "value": false,
+        "reason": "TARGETING_MISS"
+      }
+    },
+    {
+      "name": "atributo ausente no contexto não bate",
+      "flag": {
+        "key": "pais",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "country",
+            "operator": "equals",
+            "values": [
+              "BR"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1"
+      },
+      "expected": {
+        "value": false,
+        "reason": "TARGETING_MISS"
+      }
+    },
+    {
+      "name": "atributo null no contexto não bate",
+      "flag": {
+        "key": "pais",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "country",
+            "operator": "equals",
+            "values": [
+              "BR"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "country": null
+      },
+      "expected": {
+        "value": false,
+        "reason": "TARGETING_MISS"
+      }
+    },
+    {
+      "name": "regra que não bate devolve o valor padrão true",
+      "flag": {
+        "key": "pais",
+        "enabled": true,
+        "defaultValue": true,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "country",
+            "operator": "equals",
+            "values": [
+              "BR"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "country": "US"
+      },
+      "expected": {
+        "value": true,
+        "reason": "TARGETING_MISS"
+      }
+    },
+    {
+      "name": "in bate com qualquer valor da lista",
+      "flag": {
+        "key": "paises",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "country",
+            "operator": "in",
+            "values": [
+              "BR",
+              "PT"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "country": "PT"
+      },
+      "expected": {
+        "value": true,
+        "reason": "IN_ROLLOUT"
+      }
+    },
+    {
+      "name": "in não bate com valor fora da lista",
+      "flag": {
+        "key": "paises",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "country",
+            "operator": "in",
+            "values": [
+              "BR",
+              "PT"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "country": "US"
+      },
+      "expected": {
+        "value": false,
+        "reason": "TARGETING_MISS"
+      }
+    },
+    {
+      "name": "in compara números numericamente",
+      "flag": {
+        "key": "idade",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "age",
+            "operator": "in",
+            "values": [
+              "18",
+              "30"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "age": 30
+      },
+      "expected": {
+        "value": true,
+        "reason": "IN_ROLLOUT"
+      }
+    },
+    {
+      "name": "equals com número aceita 30.0 como 30",
+      "flag": {
+        "key": "idade",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "age",
+            "operator": "equals",
+            "values": [
+              "30.0"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "age": 30
+      },
+      "expected": {
+        "value": true,
+        "reason": "IN_ROLLOUT"
+      }
+    },
+    {
+      "name": "equals com número e valor não numérico não bate",
+      "flag": {
+        "key": "idade",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "age",
+            "operator": "equals",
+            "values": [
+              "trinta"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "age": 30
+      },
+      "expected": {
+        "value": false,
+        "reason": "TARGETING_MISS"
+      }
+    },
+    {
+      "name": "equals com texto compara como texto, sem converter",
+      "flag": {
+        "key": "idade",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "age",
+            "operator": "equals",
+            "values": [
+              "30.0"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "age": "30"
+      },
+      "expected": {
+        "value": false,
+        "reason": "TARGETING_MISS"
+      }
+    },
+    {
+      "name": "equals com booleano true bate com \"true\"",
+      "flag": {
+        "key": "beta",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "beta",
+            "operator": "equals",
+            "values": [
+              "true"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "beta": true
+      },
+      "expected": {
+        "value": true,
+        "reason": "IN_ROLLOUT"
+      }
+    },
+    {
+      "name": "equals com booleano false não bate com \"true\"",
+      "flag": {
+        "key": "beta",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "beta",
+            "operator": "equals",
+            "values": [
+              "true"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "beta": false
+      },
+      "expected": {
+        "value": false,
+        "reason": "TARGETING_MISS"
+      }
+    },
+    {
+      "name": "contains bate com parte do texto",
+      "flag": {
+        "key": "email",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "email",
+            "operator": "contains",
+            "values": [
+              "@exemplo.com"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "email": "ana@exemplo.com"
+      },
+      "expected": {
+        "value": true,
+        "reason": "IN_ROLLOUT"
+      }
+    },
+    {
+      "name": "contains bate com qualquer valor da lista",
+      "flag": {
+        "key": "email",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "email",
+            "operator": "contains",
+            "values": [
+              "@a.com",
+              "@exemplo.com"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "email": "ana@exemplo.com"
+      },
+      "expected": {
+        "value": true,
+        "reason": "IN_ROLLOUT"
+      }
+    },
+    {
+      "name": "contains diferencia maiúsculas de minúsculas",
+      "flag": {
+        "key": "email",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "email",
+            "operator": "contains",
+            "values": [
+              "@exemplo.com"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "email": "ANA@EXEMPLO.COM"
+      },
+      "expected": {
+        "value": false,
+        "reason": "TARGETING_MISS"
+      }
+    },
+    {
+      "name": "contains em atributo numérico não bate",
+      "flag": {
+        "key": "idade",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "age",
+            "operator": "contains",
+            "values": [
+              "3"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "age": 30
+      },
+      "expected": {
+        "value": false,
+        "reason": "TARGETING_MISS"
+      }
+    },
+    {
+      "name": "greaterThan bate com número maior",
+      "flag": {
+        "key": "adulto",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "age",
+            "operator": "greaterThan",
+            "values": [
+              "18"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "age": 30
+      },
+      "expected": {
+        "value": true,
+        "reason": "IN_ROLLOUT"
+      }
+    },
+    {
+      "name": "greaterThan com valor igual não bate",
+      "flag": {
+        "key": "adulto",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "age",
+            "operator": "greaterThan",
+            "values": [
+              "18"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "age": 18
+      },
+      "expected": {
+        "value": false,
+        "reason": "TARGETING_MISS"
+      }
+    },
+    {
+      "name": "greaterThan aceita decimal na regra",
+      "flag": {
+        "key": "adulto",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "age",
+            "operator": "greaterThan",
+            "values": [
+              "17.5"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "age": 18
+      },
+      "expected": {
+        "value": true,
+        "reason": "IN_ROLLOUT"
+      }
+    },
+    {
+      "name": "greaterThan aceita texto numérico no contexto",
+      "flag": {
+        "key": "adulto",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "age",
+            "operator": "greaterThan",
+            "values": [
+              "18"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "age": "30"
+      },
+      "expected": {
+        "value": true,
+        "reason": "IN_ROLLOUT"
+      }
+    },
+    {
+      "name": "greaterThan com texto não numérico não bate",
+      "flag": {
+        "key": "adulto",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "age",
+            "operator": "greaterThan",
+            "values": [
+              "18"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "age": "trinta"
+      },
+      "expected": {
+        "value": false,
+        "reason": "TARGETING_MISS"
+      }
+    },
+    {
+      "name": "greaterThan não aceita texto com espaços",
+      "flag": {
+        "key": "adulto",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "age",
+            "operator": "greaterThan",
+            "values": [
+              "18"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "age": " 30"
+      },
+      "expected": {
+        "value": false,
+        "reason": "TARGETING_MISS"
+      }
+    },
+    {
+      "name": "greaterThan não aceita notação científica",
+      "flag": {
+        "key": "adulto",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "age",
+            "operator": "greaterThan",
+            "values": [
+              "18"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "age": "1e3"
+      },
+      "expected": {
+        "value": false,
+        "reason": "TARGETING_MISS"
+      }
+    },
+    {
+      "name": "greaterThan não trata booleano como número",
+      "flag": {
+        "key": "adulto",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "beta",
+            "operator": "greaterThan",
+            "values": [
+              "0"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "beta": true
+      },
+      "expected": {
+        "value": false,
+        "reason": "TARGETING_MISS"
+      }
+    },
+    {
+      "name": "lessThan compara decimais",
+      "flag": {
+        "key": "nota",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "score",
+            "operator": "lessThan",
+            "values": [
+              "3"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "score": 2.5
+      },
+      "expected": {
+        "value": true,
+        "reason": "IN_ROLLOUT"
+      }
+    },
+    {
+      "name": "lessThan aceita negativos",
+      "flag": {
+        "key": "frio",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "temperature",
+            "operator": "lessThan",
+            "values": [
+              "0"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "temperature": -5
+      },
+      "expected": {
+        "value": true,
+        "reason": "IN_ROLLOUT"
+      }
+    },
+    {
+      "name": "lessThan com valor da regra não numérico não bate",
+      "flag": {
+        "key": "nota",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "score",
+            "operator": "lessThan",
+            "values": [
+              "abc"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "score": 1
+      },
+      "expected": {
+        "value": false,
+        "reason": "TARGETING_MISS"
+      }
+    },
+    {
+      "name": "várias regras combinam com E: se uma falha, não bate",
+      "flag": {
+        "key": "combo",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "country",
+            "operator": "in",
+            "values": [
+              "BR"
+            ]
+          },
+          {
+            "attribute": "plan",
+            "operator": "equals",
+            "values": [
+              "pro"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "country": "BR",
+        "plan": "free"
+      },
+      "expected": {
+        "value": false,
+        "reason": "TARGETING_MISS"
+      }
+    },
+    {
+      "name": "várias regras combinam com E: todas batem",
+      "flag": {
+        "key": "combo",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "country",
+            "operator": "in",
+            "values": [
+              "BR"
+            ]
+          },
+          {
+            "attribute": "plan",
+            "operator": "equals",
+            "values": [
+              "pro"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "country": "BR",
+        "plan": "pro"
+      },
+      "expected": {
+        "value": true,
+        "reason": "IN_ROLLOUT"
+      }
+    },
+    {
+      "name": "operador desconhecido nunca bate",
+      "flag": {
+        "key": "futuro",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "country",
+            "operator": "startsWith",
+            "values": [
+              "B"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "u1",
+        "country": "BR"
+      },
+      "expected": {
+        "value": false,
+        "reason": "TARGETING_MISS"
+      }
+    },
+    {
+      "name": "userKey pode ser alvo de regra",
+      "flag": {
+        "key": "vip",
+        "enabled": true,
+        "defaultValue": false,
+        "rolloutPercentage": 100,
+        "rules": [
+          {
+            "attribute": "userKey",
+            "operator": "in",
+            "values": [
+              "usuario-7",
+              "usuario-9"
+            ]
+          }
+        ]
+      },
+      "context": {
+        "userKey": "usuario-9"
+      },
+      "expected": {
+        "value": true,
+        "reason": "IN_ROLLOUT"
+      }
+    }
+  ]
+}
