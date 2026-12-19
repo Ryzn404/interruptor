@@ -1,0 +1,6 @@
+# Produção: PostgreSQL e segredos obrigatórios por variável de ambiente.
+spring:
+  datasource:
+    url: ${DATABASE_URL}
+    username: ${DATABASE_USERNAME}
+    password: ${DATABASE_PASSWORD}

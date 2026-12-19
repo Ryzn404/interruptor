@@ -1,0 +1,35 @@
+spring:
+  application:
+    name: interruptor-server
+  profiles:
+    default: dev
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  threads:
+    virtual:
+      enabled: true
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+interruptor:
+  security:
+    # Segredo HS256 dos tokens (32+ bytes). Sem padrão fora do profile dev.
+    jwt-secret: ${INTERRUPTOR_JWT_SECRET:}
+    token-ttl: 8h
+    # Admin inicial, criado na primeira subida se ainda não existir.
+    admin-username: ${INTERRUPTOR_ADMIN_USERNAME:admin}
+    admin-password: ${INTERRUPTOR_ADMIN_PASSWORD:}
+  demo-data: false
