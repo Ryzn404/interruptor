@@ -1,0 +1,12 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:interruptor-test;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+
+interruptor:
+  security:
+    jwt-secret: test-secret-0123456789abcdef0123456789abcdef
+    admin-username: admin
+    admin-password: admin-test-123
+  demo-data: false

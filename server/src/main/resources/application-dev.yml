@@ -1,0 +1,12 @@
+# Desenvolvimento local: H2 em arquivo, dados de exemplo e credenciais de demonstração.
+spring:
+  datasource:
+    url: jdbc:h2:file:./data/interruptor
+    username: sa
+    password: ""
+
+interruptor:
+  security:
+    jwt-secret: ${INTERRUPTOR_JWT_SECRET:segredo-so-para-desenvolvimento-local-0123456789}
+    admin-password: ${INTERRUPTOR_ADMIN_PASSWORD:admin123}
+  demo-data: true
