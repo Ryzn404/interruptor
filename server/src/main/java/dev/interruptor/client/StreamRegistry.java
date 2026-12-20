@@ -1,0 +1,122 @@
+package dev.interruptor.client;
+
+import dev.interruptor.projects.EnvironmentRepository;
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+/**
+ * Conexões SSE abertas, por ambiente. Avisa a nova versão depois do commit de cada mudança, manda um
+ * comentário a cada 20 s para a conexão não cair por ociosidade (e para descobrir quem já saiu) e
+ * fecha os streams de um ambiente quando a chave dele deixa de valer.
+ *
+ * <p>Os avisos rodam depois do commit, na thread de quem fez a mudança: falha num stream nunca pode
+ * virar erro na resposta da API admin, por isso todo envio engole e registra a própria exceção.
+ */
+@Component
+public class StreamRegistry {
+
+    private static final Logger log = LoggerFactory.getLogger(StreamRegistry.class);
+
+    private final Map<Long, Set<SseEmitter>> streams = new ConcurrentHashMap<>();
+    private final EnvironmentRepository environments;
+
+    public StreamRegistry(EnvironmentRepository environments) {
+        this.environments = environments;
+    }
+
+    /**
+     * Registra antes de ler a versão: uma mudança que entre no meio chega pelo aviso, então o cliente
+     * nunca fica parado numa versão velha. Avisos repetidos ou fora de ordem o SDK já ignora.
+     */
+    public SseEmitter open(long environmentId) {
+        SseEmitter emitter = new SseEmitter(0L);
+        streams.compute(environmentId, (id, group) -> {
+            Set<SseEmitter> emitters = group == null ? ConcurrentHashMap.newKeySet() : group;
+            emitters.add(emitter);
+            return emitters;
+        });
+        emitter.onCompletion(() -> remove(environmentId, emitter));
+        emitter.onTimeout(() -> remove(environmentId, emitter));
+        emitter.onError(e -> remove(environmentId, emitter));
+        try {
+            sendVersion(environmentId, emitter, environments.currentVersion(environmentId));
+        } catch (RuntimeException e) {
+            remove(environmentId, emitter);
+            throw e;
+        }
+        log.debug("Stream aberto no ambiente {} ({} conexões)", environmentId, openConnections(environmentId));
+        return emitter;
+    }
+
+    public int openConnections(long environmentId) {
+        Set<SseEmitter> group = streams.get(environmentId);
+        return group == null ? 0 : group.size();
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onRulesetChanged(RulesetChangedEvent event) {
+        for (SseEmitter emitter : snapshot(event.environmentId())) {
+            sendVersion(event.environmentId(), emitter, event.version());
+        }
+    }
+
+    /** O SDK recebe o fim do stream, reconecta e leva 401 com a chave antiga. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onAccessRevoked(SdkAccessRevokedEvent event) {
+        Set<SseEmitter> group = streams.remove(event.environmentId());
+        if (group == null) return;
+        for (SseEmitter emitter : group) {
+            try {
+                emitter.complete();
+            } catch (RuntimeException e) {
+                log.debug("Stream do ambiente {} já estava fechado", event.environmentId(), e);
+            }
+        }
+    }
+
+    @Scheduled(fixedRate = 20, timeUnit = TimeUnit.SECONDS)
+    void heartbeat() {
+        for (Long environmentId : List.copyOf(streams.keySet())) {
+            for (SseEmitter emitter : snapshot(environmentId)) {
+                send(environmentId, emitter, SseEmitter.event().comment("ping"));
+            }
+        }
+    }
+
+    private void sendVersion(long environmentId, SseEmitter emitter, long version) {
+        send(environmentId, emitter, SseEmitter.event().name("version").data("{\"version\":" + version + "}"));
+    }
+
+    private void send(long environmentId, SseEmitter emitter, SseEmitter.SseEventBuilder event) {
+        try {
+            emitter.send(event);
+        } catch (IOException | RuntimeException e) {
+            // Cliente que saiu: o container encerra a requisição; aqui só paramos de avisar.
+            remove(environmentId, emitter);
+            log.debug("Stream do ambiente {} removido: {}", environmentId, e.toString());
+        }
+    }
+
+    private List<SseEmitter> snapshot(long environmentId) {
+        Set<SseEmitter> group = streams.get(environmentId);
+        return group == null ? List.of() : List.copyOf(group);
+    }
+
+    private void remove(long environmentId, SseEmitter emitter) {
+        streams.computeIfPresent(environmentId, (id, group) -> {
+            group.remove(emitter);
+            return group.isEmpty() ? null : group;
+        });
+    }
+}
