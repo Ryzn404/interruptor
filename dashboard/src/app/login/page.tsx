@@ -1,0 +1,63 @@
+"use client";
+
+import { useState } from "react";
+import { Button, inputClass } from "@/components/ui/Button";
+import { ErrorNote } from "@/components/ui/Notice";
+
+export default function LoginPage() {
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: form.get("username"), password: form.get("password") }),
+      });
+      if (response.ok) {
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- recarga completa limpa o cache do SWR
+        window.location.assign("/");
+        return;
+      }
+      setError(response.status === 401 ? "Usuário ou senha inválidos." : "Não foi possível entrar. Tente novamente.");
+    } catch {
+      setError("Não foi possível falar com o servidor.");
+    }
+    setBusy(false);
+  }
+
+  return (
+    <main className="flex min-h-screen items-center justify-center p-4">
+      <div className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
+        <div className="flex items-center gap-2">
+          <span aria-hidden="true" className="inline-block h-3 w-6 rounded-full bg-emerald-600" />
+          <h1 className="text-xl font-semibold">Interruptor</h1>
+        </div>
+        <p className="mt-1 text-sm text-slate-600">Entre para gerenciar suas feature flags.</p>
+        <form onSubmit={submit} className="mt-6 space-y-4">
+          <div>
+            <label htmlFor="username" className="text-sm font-medium text-slate-700">
+              Usuário
+            </label>
+            <input id="username" name="username" autoComplete="username" required className={`${inputClass} mt-1`} />
+          </div>
+          <div>
+            <label htmlFor="password" className="text-sm font-medium text-slate-700">
+              Senha
+            </label>
+            <input id="password" name="password" type="password" autoComplete="current-password" required className={`${inputClass} mt-1`} />
+          </div>
+          {error && <ErrorNote>{error}</ErrorNote>}
+          <Button type="submit" variant="primary" disabled={busy} className="w-full">
+            {busy ? "Entrando…" : "Entrar"}
+          </Button>
+        </form>
+      </div>
+    </main>
+  );
+}

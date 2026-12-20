@@ -4,9 +4,11 @@
   "description": "Feature flags com servidor Java, SDK TypeScript e painel Next.js",
   "license": "MIT",
   "workspaces": [
-    "sdk-js"
+    "sdk-js",
+    "dashboard"
   ],
   "scripts": {
+    "dev": "npm run build:sdk && npm run dev -w dashboard",
     "build:sdk": "npm run build -w interruptor-sdk",
     "test": "npm test --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",

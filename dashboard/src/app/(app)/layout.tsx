@@ -1,0 +1,88 @@
+"use client";
+
+import Link from "next/link";
+import { useParams, usePathname, useRouter } from "next/navigation";
+import { useMe, useProjects } from "@/lib/api";
+import { Button } from "@/components/ui/Button";
+
+const SECTIONS = [
+  { slug: "flags", label: "Flags" },
+  { slug: "audit", label: "Auditoria" },
+  { slug: "sdk-keys", label: "Chaves de SDK" },
+  { slug: "playground", label: "Playground" },
+];
+
+export default function AppLayout({ children }: { children: React.ReactNode }) {
+  const params = useParams<{ project?: string }>();
+  const pathname = usePathname();
+  const router = useRouter();
+  const { data: me } = useMe();
+  const { data: projects } = useProjects();
+  const project = params.project ?? projects?.[0]?.key;
+  const section = pathname.split("/")[3] ?? "flags";
+
+  async function logout() {
+    await fetch("/api/session", { method: "DELETE" });
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- recarga completa limpa o cache do SWR
+    window.location.assign("/login");
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col md:flex-row">
+      <aside className="border-b border-slate-200 bg-white md:w-64 md:shrink-0 md:border-r md:border-b-0">
+        <div className="flex items-center gap-2 px-5 py-4">
+          <span aria-hidden="true" className="inline-block h-3 w-6 rounded-full bg-emerald-600" />
+          <span className="text-lg font-semibold">Interruptor</span>
+        </div>
+        <div className="px-5 pb-3">
+          <label htmlFor="project" className="text-xs font-medium text-slate-700">
+            Projeto
+          </label>
+          <select
+            id="project"
+            value={project ?? ""}
+            onChange={(e) => router.push(`/p/${e.target.value}/${SECTIONS.some((s) => s.slug === section) ? section : "flags"}`)}
+            disabled={!projects?.length}
+            className="mt-1 block w-full rounded-md border border-slate-300 bg-white px-2 py-2 text-sm focus-visible:outline-2 focus-visible:outline-emerald-600"
+          >
+            {projects?.map((p) => (
+              <option key={p.key} value={p.key}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <nav aria-label="Principal" className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-col">
+          {project &&
+            SECTIONS.map((s) => {
+              const active = section === s.slug;
+              return (
+                <Link
+                  key={s.slug}
+                  href={`/p/${project}/${s.slug}`}
+                  aria-current={active ? "page" : undefined}
+                  className={`whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-emerald-600 ${
+                    active ? "bg-emerald-50 text-emerald-900" : "text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  {s.label}
+                </Link>
+              );
+            })}
+        </nav>
+        <div className="flex items-center justify-between gap-2 border-t border-slate-200 px-5 py-3 md:mt-auto">
+          <div className="min-w-0 text-sm">
+            <p className="truncate font-medium">{me?.username ?? "…"}</p>
+            {me && (
+              <span className="inline-block rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-700">{me.role}</span>
+            )}
+          </div>
+          <Button variant="ghost" onClick={logout}>
+            Sair
+          </Button>
+        </div>
+      </aside>
+      <main className="min-w-0 flex-1 p-4 md:p-8">{children}</main>
+    </div>
+  );
+}
