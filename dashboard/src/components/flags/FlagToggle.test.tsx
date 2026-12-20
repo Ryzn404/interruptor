@@ -1,0 +1,87 @@
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { SWRConfig } from "swr";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { useFlags } from "@/lib/api";
+import type { Flag } from "@/lib/types";
+import { FlagToggle } from "./FlagToggle";
+
+const flag: Flag = {
+  key: "novo-checkout",
+  name: "Novo checkout",
+  description: "",
+  createdAt: "2026-01-01T00:00:00Z",
+  environments: {
+    production: { enabled: false, defaultValue: false, rolloutPercentage: 100, rules: [], updatedAt: "2026-01-01T00:00:00Z" },
+  },
+};
+
+function Host({ canWrite = true }: { canWrite?: boolean }) {
+  const { data } = useFlags("loja");
+  if (!data) return <p>carregando</p>;
+  return <FlagToggle project="loja" flag={data[0]} env="production" canWrite={canWrite} />;
+}
+
+function renderHost(canWrite = true) {
+  return render(
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <Host canWrite={canWrite} />
+    </SWRConfig>,
+  );
+}
+
+const json = (status: number, body: unknown, type = "application/json") =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": type } });
+
+let patch: Mock<(url: string, init: RequestInit) => Promise<Response>>;
+
+beforeEach(() => {
+  patch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === "PATCH") return patch(url, init);
+      return Promise.resolve(json(200, [flag]));
+    }),
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("FlagToggle", () => {
+  it("muda na hora e chama PATCH", async () => {
+    let release!: (r: Response) => void;
+    patch.mockReturnValue(new Promise<Response>((res) => (release = res)));
+    renderHost();
+    const toggle = await screen.findByRole("switch");
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+
+    await userEvent.click(toggle);
+    expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("true");
+    expect(patch).toHaveBeenCalledWith(
+      "/api/backend/admin/projects/loja/flags/novo-checkout/environments/production",
+      expect.objectContaining({ method: "PATCH", body: JSON.stringify({ enabled: true }) }),
+    );
+
+    const updated = { ...flag, environments: { production: { ...flag.environments.production, enabled: true } } };
+    release(json(200, updated));
+    await waitFor(() => expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("true"));
+  });
+
+  it("volta ao estado anterior e mostra a mensagem quando a API responde 403", async () => {
+    patch.mockResolvedValue(json(403, { detail: "Sem permissão para alterar flags." }, "application/problem+json"));
+    renderHost();
+    const toggle = await screen.findByRole("switch");
+    await userEvent.click(toggle);
+    expect((await screen.findByRole("alert")).textContent).toMatch("Sem permissão para alterar flags.");
+    await waitFor(() => expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("false"));
+  });
+
+  it("fica desabilitado para VIEWER", async () => {
+    renderHost(false);
+    expect((await screen.findByRole("switch")) as HTMLButtonElement).toHaveProperty("disabled", true);
+  });
+});

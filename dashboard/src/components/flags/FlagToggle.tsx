@@ -1,0 +1,30 @@
+"use client";
+
+import { useState } from "react";
+import { useSWRConfig } from "swr";
+import { errorMessage, updateFlagConfig } from "@/lib/flag-mutations";
+import type { Flag } from "@/lib/types";
+import { Switch } from "@/components/ui/Switch";
+import { ErrorNote } from "@/components/ui/Notice";
+
+export function FlagToggle({ project, flag, env, canWrite }: { project: string; flag: Flag; env: string; canWrite: boolean }) {
+  const { mutate } = useSWRConfig();
+  const [error, setError] = useState<string | null>(null);
+  const enabled = flag.environments[env]?.enabled ?? false;
+
+  async function change(next: boolean) {
+    setError(null);
+    try {
+      await updateFlagConfig(mutate, project, flag.key, env, { enabled: next });
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <Switch checked={enabled} onChange={change} disabled={!canWrite} label={`${flag.name} em ${env}`} />
+      {error && <ErrorNote>{error}</ErrorNote>}
+    </div>
+  );
+}

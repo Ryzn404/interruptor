@@ -1,0 +1,87 @@
+"use client";
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useState } from "react";
+import { useFlags, useProjects } from "@/lib/api";
+import { useCanWrite } from "@/lib/hooks";
+import { FlagToggle } from "@/components/flags/FlagToggle";
+import { NewFlagDialog } from "@/components/flags/NewFlagDialog";
+import { Button, inputClass } from "@/components/ui/Button";
+import { EnvTabs } from "@/components/ui/EnvTabs";
+import { ErrorNote, Loading } from "@/components/ui/Notice";
+
+export default function FlagsPage() {
+  const { project } = useParams<{ project: string }>();
+  const { data: projects } = useProjects();
+  const { data: flags, error } = useFlags(project);
+  const canWrite = useCanWrite();
+  const [envChoice, setEnvChoice] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [creating, setCreating] = useState(false);
+
+  const environments = projects?.find((p) => p.key === project)?.environments ?? [];
+  const env = envChoice ?? environments[0]?.key;
+  const term = query.trim().toLowerCase();
+  const visible = (flags ?? []).filter((f) => !term || f.key.includes(term) || f.name.toLowerCase().includes(term));
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold">Flags</h1>
+        <Button variant="primary" disabled={!canWrite} onClick={() => setCreating(true)}>
+          Nova flag
+        </Button>
+      </div>
+
+      {environments.length > 0 && env && <EnvTabs environments={environments} value={env} onChange={setEnvChoice} />}
+
+      <div>
+        <label htmlFor="busca" className="sr-only">
+          Buscar flags
+        </label>
+        <input id="busca" type="search" placeholder="Buscar por nome ou chave" value={query} onChange={(e) => setQuery(e.target.value)} className={inputClass} />
+      </div>
+
+      {error && <ErrorNote>Não foi possível carregar as flags.</ErrorNote>}
+      {!flags && !error && <Loading />}
+      {flags && visible.length === 0 && (
+        <p className="rounded-lg border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-600">
+          {flags.length === 0 ? "Nenhuma flag neste projeto ainda." : "Nenhuma flag encontrada para essa busca."}
+        </p>
+      )}
+
+      {env && visible.length > 0 && (
+        <ul className="divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-white">
+          {visible.map((flag) => {
+            const config = flag.environments[env];
+            return (
+              <li key={flag.key} className="flex items-center justify-between gap-4 px-4 py-3">
+                <div className="min-w-0">
+                  <Link
+                    href={`/p/${project}/flags/${flag.key}`}
+                    className="font-medium text-slate-900 hover:underline focus-visible:outline-2 focus-visible:outline-emerald-600"
+                  >
+                    {flag.name}
+                  </Link>
+                  <p className="truncate font-mono text-xs text-slate-600">{flag.key}</p>
+                  {config && (
+                    <p className="mt-1 text-xs text-slate-600">
+                      {config.enabled ? <span className="font-medium text-emerald-800">Ligada</span> : "Desligada"}
+                      {" · "}
+                      {config.rolloutPercentage}%{" · "}
+                      {config.rules.length === 0 ? "sem regras" : `${config.rules.length} ${config.rules.length === 1 ? "regra" : "regras"}`}
+                    </p>
+                  )}
+                </div>
+                {config && <FlagToggle project={project} flag={flag} env={env} canWrite={canWrite} />}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {creating && <NewFlagDialog project={project} open={creating} onClose={() => setCreating(false)} />}
+    </div>
+  );
+}
