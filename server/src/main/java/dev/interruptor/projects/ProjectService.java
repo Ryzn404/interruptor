@@ -2,6 +2,7 @@ package dev.interruptor.projects;
 
 import dev.interruptor.audit.AuditAction;
 import dev.interruptor.audit.AuditService;
+import dev.interruptor.client.SdkAccessRevokedEvent;
 import dev.interruptor.common.ConflictException;
 import dev.interruptor.common.NotFoundException;
 import dev.interruptor.flags.FlagConfig;
@@ -9,6 +10,7 @@ import dev.interruptor.flags.FlagConfigRepository;
 import dev.interruptor.flags.FlagRepository;
 import java.util.List;
 import java.util.Map;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,14 +33,16 @@ public class ProjectService {
     private final FlagRepository flags;
     private final FlagConfigRepository configs;
     private final AuditService audit;
+    private final ApplicationEventPublisher events;
 
     public ProjectService(ProjectRepository projects, EnvironmentRepository environments, FlagRepository flags,
-            FlagConfigRepository configs, AuditService audit) {
+            FlagConfigRepository configs, AuditService audit, ApplicationEventPublisher events) {
         this.projects = projects;
         this.environments = environments;
         this.flags = flags;
         this.configs = configs;
         this.audit = audit;
+        this.events = events;
     }
 
     @Transactional(readOnly = true)
@@ -71,7 +75,9 @@ public class ProjectService {
     }
 
     public void delete(String key) {
-        projects.delete(get(key));
+        Project project = get(key);
+        environments.findIdsByProjectId(project.getId()).forEach(this::revokeSdkAccess);
+        projects.delete(project);
     }
 
     @Transactional(readOnly = true)
@@ -103,6 +109,7 @@ public class ProjectService {
         Environment environment = environment(project, envKey);
         audit.record(project.getId(), envKey, null, AuditAction.ENVIRONMENT_DELETED,
                 new NameSnapshot(envKey, environment.getName()), null);
+        revokeSdkAccess(environment.getId());
         environments.delete(environment);
     }
 
@@ -113,6 +120,12 @@ public class ProjectService {
         environment.replaceSdkKey(SdkKeys.generate(envKey));
         audit.record(project.getId(), envKey, null, AuditAction.SDK_KEY_ROTATED,
                 new SdkKeySnapshot(SdkKeys.masked(before)), new SdkKeySnapshot(SdkKeys.masked(environment.getSdkKey())));
+        revokeSdkAccess(environment.getId());
         return environment;
+    }
+
+    /** Depois do commit, os streams SSE abertos com a chave antiga são fechados. */
+    private void revokeSdkAccess(long environmentId) {
+        events.publishEvent(new SdkAccessRevokedEvent(environmentId));
     }
 }

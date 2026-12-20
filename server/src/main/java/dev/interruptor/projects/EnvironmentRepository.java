@@ -13,6 +13,10 @@ public interface EnvironmentRepository extends JpaRepository<Environment, Long> 
 
     Optional<Environment> findByProjectIdAndKey(Long projectId, String key);
 
+    /** Só os ids, sem carregar as entidades: o projeto é apagado logo depois, em cascata no banco. */
+    @Query("select e.id from Environment e where e.project.id = :projectId")
+    List<Long> findIdsByProjectId(@Param("projectId") Long projectId);
+
     boolean existsByProjectIdAndKey(Long projectId, String key);
 
     @Query("select e from Environment e join fetch e.project where e.sdkKey = :sdkKey")
