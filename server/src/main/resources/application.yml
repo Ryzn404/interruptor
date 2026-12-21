@@ -1,8 +1,6 @@
 spring:
   application:
     name: interruptor-server
-  profiles:
-    default: dev
   jpa:
     open-in-view: false
     hibernate:
