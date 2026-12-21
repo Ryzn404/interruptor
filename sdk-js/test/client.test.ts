@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClient, InterruptorError, type InterruptorClient } from '../src/index';
-import { fakeServer, flag, ruleset, settle } from './fake-server';
+import { fakeServer, flag, PING, ruleset, settle, versionEvent } from './fake-server';
 
 const RULESET = '/api/client/ruleset';
 const STREAM = '/api/client/stream';
@@ -20,6 +20,15 @@ afterEach(() => {
 function start(server: ReturnType<typeof fakeServer>, options: { streaming?: boolean; pollIntervalMs?: number } = {}) {
   client = createClient({ sdkKey: 'int-production-teste', baseUrl: 'http://api.teste/', fetch: server.fetch, ...options });
   return client;
+}
+
+/** Avança o relógio com um ping a cada 20 s no stream atual, como o servidor faz. */
+async function advanceWithPings(server: ReturnType<typeof fakeServer>, ms: number) {
+  for (let elapsed = 0; elapsed < ms; elapsed += 20_000) {
+    await vi.advanceTimersByTimeAsync(20_000);
+    server.state.streams.at(-1)?.push(PING);
+    await settle();
+  }
 }
 
 describe('createClient', () => {
@@ -132,17 +141,162 @@ describe('createClient', () => {
     expect(server.count(STREAM)).toBe(0);
   });
 
-  it('ignora um ruleset com versão menor que a atual', async () => {
-    const server = fakeServer(ruleset(3, [flag('novo-checkout')]));
-    const c = start(server, { streaming: false, pollIntervalMs: 1000 });
+  it('segue o servidor quando a versão volta (banco restaurado de um backup)', async () => {
+    const server = fakeServer(ruleset(12, [flag('novo-checkout')]));
+    const c = start(server);
     await c.ready();
-
-    server.state.ruleset = ruleset(2, [flag('novo-checkout', { enabled: false })]);
-    await vi.advanceTimersByTimeAsync(1000);
     await settle();
 
-    expect(c.getRuleset()?.version).toBe(3);
+    server.state.ruleset = ruleset(6, [flag('novo-checkout', { enabled: false })]);
+    server.state.streams[0]?.push(versionEvent(6));
+    await settle();
+
+    expect(c.getRuleset()?.version).toBe(6);
+    expect(c.isEnabled('novo-checkout', { userKey: 'u1' })).toBe(false);
+  });
+
+  it('se a busca depois de um evento falha, tenta de novo com backoff, mesmo com o stream conectado', async () => {
+    const server = fakeServer(ruleset(1, [flag('novo-checkout')]));
+    const c = start(server);
+    await c.ready();
+    await settle();
+
+    server.state.ruleset = ruleset(2, [flag('novo-checkout', { enabled: false })]);
+    server.state.rulesetStatus = 503;
+    server.state.streams[0]?.push(versionEvent(2));
+    await settle();
+    expect(server.count(RULESET)).toBe(2);
+    await vi.advanceTimersByTimeAsync(1000);
+    await settle();
+    expect(server.count(RULESET)).toBe(3);
+
+    server.state.rulesetStatus = 200;
+    await vi.advanceTimersByTimeAsync(2000);
+    await settle();
+    expect(c.isEnabled('novo-checkout', { userKey: 'u1' })).toBe(false);
+
+    const calls = server.count(RULESET);
+    await advanceWithPings(server, 60_000);
+    expect(server.count(RULESET)).toBe(calls);
+  });
+
+  it('se a primeira carga falha, tenta de novo e fica pronto, mesmo com o stream conectado', async () => {
+    const server = fakeServer(ruleset(1, [flag('novo-checkout')]));
+    server.state.rulesetStatus = 503;
+    const c = start(server);
+    await expect(c.ready()).rejects.toMatchObject({ status: 503 });
+    await settle();
+
+    // A versão que o stream manda ao conectar já disparou a 2ª tentativa; a 3ª vem 2 s depois.
+    expect(server.count(RULESET)).toBe(2);
+    server.state.rulesetStatus = 200;
+    const ready = c.ready();
+    await vi.advanceTimersByTimeAsync(2000);
+    await settle();
+
+    await expect(ready).resolves.toBeUndefined();
     expect(c.isEnabled('novo-checkout', { userKey: 'u1' })).toBe(true);
+  });
+
+  it('50 s sem nenhum byte no stream contam como queda: liga o polling e reconecta', async () => {
+    const server = fakeServer(ruleset(1, [flag('novo-checkout')]));
+    const c = start(server, { pollIntervalMs: 5000 });
+    await c.ready();
+    await settle();
+    await vi.advanceTimersByTimeAsync(20_000);
+    server.state.streams[0]?.push(PING);
+    await settle();
+
+    await vi.advanceTimersByTimeAsync(49_999);
+    await settle();
+    expect(server.state.streams[0]?.aborted).toBe(false);
+    server.state.ruleset = ruleset(2, [flag('novo-checkout', { enabled: false })]);
+    await vi.advanceTimersByTimeAsync(1);
+    await settle();
+    expect(server.state.streams[0]?.aborted).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(1000);
+    await settle();
+    expect(server.count(STREAM)).toBe(2);
+    expect(c.getRuleset()?.version).toBe(2);
+  });
+
+  it('um stream que conecta e não entrega nada não desliga o polling', async () => {
+    const server = fakeServer(ruleset(1, [flag('novo-checkout')]));
+    server.state.streamMute = true;
+    const c = start(server, { pollIntervalMs: 5000 });
+    await c.ready();
+    await settle();
+
+    server.state.ruleset = ruleset(2, [flag('novo-checkout', { enabled: false })]);
+    await vi.advanceTimersByTimeAsync(5000);
+    await settle();
+
+    expect(server.count(STREAM)).toBe(1);
+    expect(c.getRuleset()?.version).toBe(2);
+  });
+
+  it('se o stream abre e fecha sem entregar nada, o backoff continua crescendo', async () => {
+    const server = fakeServer(ruleset(1, [flag('novo-checkout')]));
+    server.state.streamMute = true;
+    const c = start(server);
+    await c.ready();
+    await settle();
+
+    for (const elapsed of [1000, 2000, 4000]) {
+      server.state.streams.at(-1)?.end();
+      await settle();
+      await vi.advanceTimersByTimeAsync(elapsed - 1);
+      const before = server.count(STREAM);
+      await vi.advanceTimersByTimeAsync(1);
+      await settle();
+      expect(server.count(STREAM)).toBe(before + 1);
+    }
+  });
+
+  it('um GET do polling que termina depois da reconexão não mantém o polling ligado', async () => {
+    const server = fakeServer(ruleset(1, [flag('novo-checkout')]));
+    const c = start(server, { pollIntervalMs: 500 });
+    await c.ready();
+    await settle();
+    server.state.streams[0]?.fail();
+    await settle();
+
+    let release!: () => void;
+    server.state.rulesetGate = new Promise((resolve) => { release = resolve; });
+    await vi.advanceTimersByTimeAsync(1000);
+    await settle();
+    expect(server.count(STREAM)).toBe(2);
+    release();
+    server.state.rulesetGate = undefined;
+    await settle();
+    const calls = server.count(RULESET);
+
+    await advanceWithPings(server, 60_000);
+    expect(server.count(RULESET)).toBe(calls);
+    expect(c.getRuleset()?.version).toBe(1);
+  });
+
+  it('ready() rejeita com 401 mesmo quando é chamado depois da falha', async () => {
+    const server = fakeServer(ruleset(1, []));
+    server.state.rulesetStatus = 401;
+    const c = start(server);
+    await settle();
+
+    await expect(c.ready()).rejects.toMatchObject({ status: 401 });
+  });
+
+  it('close() durante a primeira carga rejeita ready() na hora', async () => {
+    const server = fakeServer(ruleset(1, []));
+    server.state.rulesetGate = new Promise(() => undefined);
+    const c = start(server);
+    const ready = c.ready();
+    await settle();
+
+    c.close();
+
+    await expect(ready).rejects.toBeInstanceOf(InterruptorError);
+    await expect(c.ready()).rejects.toBeInstanceOf(InterruptorError);
   });
 
   it('quando o stream cai, faz polling e reconecta com backoff de 1 s, 2 s e 4 s; reconectar desliga o polling', async () => {
@@ -179,8 +333,7 @@ describe('createClient', () => {
     const rulesetCalls = server.count(RULESET);
     expect(rulesetCalls).toBe(4);
 
-    await vi.advanceTimersByTimeAsync(60_000);
-    await settle();
+    await advanceWithPings(server, 60_000);
     expect(server.count(RULESET)).toBe(rulesetCalls);
     expect(c.getRuleset()?.version).toBe(1);
   });

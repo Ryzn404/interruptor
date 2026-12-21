@@ -17,6 +17,10 @@ export const ruleset = (version: number, flags: FlagConfig[]): Ruleset => ({
   flags: Object.fromEntries(flags.map((f) => [f.key, f])),
 });
 
+/** Evento de versão e comentário de ping, no formato que o servidor manda. */
+export const versionEvent = (version: number) => `event: version\ndata: {"version":${version}}\n\n`;
+export const PING = ': ping\n\n';
+
 interface FakeStream {
   push(text: string): void;
   fail(): void;
@@ -30,6 +34,10 @@ export function fakeServer(initial: Ruleset) {
     ruleset: initial,
     rulesetStatus: 200,
     streamStatus: 200,
+    /** Conecta, mas não entrega nada: um proxy que segura a resposta. */
+    streamMute: false,
+    /** Segura as respostas do ruleset até o teste liberar. */
+    rulesetGate: undefined as Promise<void> | undefined,
     streams: [] as FakeStream[],
     requests: [] as Array<{ path: string; headers: Headers }>,
   };
@@ -41,6 +49,7 @@ export function fakeServer(initial: Ruleset) {
     state.requests.push({ path: url.pathname, headers });
 
     if (url.pathname === '/api/client/ruleset') {
+      await state.rulesetGate;
       if (state.rulesetStatus !== 200) return new Response('{}', { status: state.rulesetStatus });
       const etag = `"${state.ruleset.version}"`;
       if (headers.get('If-None-Match') === etag) return new Response(null, { status: 304 });
@@ -60,6 +69,8 @@ export function fakeServer(initial: Ruleset) {
         end: () => controller.close(),
       };
       const body = new ReadableStream<Uint8Array>({ start: (c) => { controller = c; } });
+      // Como o servidor real: a versão atual logo ao conectar.
+      if (!state.streamMute) stream.push(versionEvent(state.ruleset.version));
       init?.signal?.addEventListener('abort', () => {
         stream.aborted = true;
         try { controller.error(new DOMException('aborted', 'AbortError')); } catch { /* já fechado */ }
