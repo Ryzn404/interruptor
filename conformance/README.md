@@ -9,7 +9,8 @@ linguagens discordarem em qualquer caso, o CI quebra.
 
 - `hash.vectors`: vetores publicados do MurmurHash3 x86 de 32 bits (`input`, `seed`,
   `expected` sem sinal e `hex`). Garantem que as duas implementações do hash estão certas.
-- `hash.buckets`: grupo (0 a 99) de pares `flagKey` + `userKey`, incluindo acentos e emoji.
+- `hash.buckets`: grupo (0 a 99) de pares `flagKey` + `userKey`, incluindo acentos, emoji
+  e um emoji cortado ao meio (surrogate sem par, que vira U+FFFD nas duas linguagens).
 - `cases`: `flag` (ou `null` para flag inexistente), `context`, `fallback` opcional e o
   resultado esperado `{ value, reason }`.
 

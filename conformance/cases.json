@@ -124,6 +124,11 @@
         "flagKey": "flag-com-chave-bem-longa-para-varios-blocos",
         "userKey": "3f2c9a7e-1b4d-4c8e-9f00-123456789abc",
         "expected": 40
+      },
+      {
+        "flagKey": "novo-checkout",
+        "userKey": "abc\ud800",
+        "expected": 5
       }
     ]
   },

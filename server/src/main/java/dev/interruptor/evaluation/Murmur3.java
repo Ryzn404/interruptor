@@ -15,7 +15,7 @@ public final class Murmur3 {
 
     /** Hash como inteiro sem sinal (0 a 2^32 - 1). */
     public static long hash32(String input, int seed) {
-        byte[] data = input.getBytes(StandardCharsets.UTF_8);
+        byte[] data = utf8(input);
         int length = data.length;
         int blocks = length >>> 2;
         int h = seed;
@@ -53,6 +53,15 @@ public final class Murmur3 {
     /** Grupo de 0 a 99 do usuário nesta flag: {@code hash32(flagKey + ":" + userKey, 0) % 100}. */
     public static int bucket(String flagKey, String userKey) {
         return (int) (hash32(flagKey + ":" + userKey, 0) % 100);
+    }
+
+    /**
+     * UTF-8 como no {@code TextEncoder} do JavaScript: surrogate sem par (um emoji cortado ao meio)
+     * vira U+FFFD. O {@code getBytes} sozinho trocaria por "?", e o usuário cairia em outro grupo.
+     */
+    private static byte[] utf8(String input) {
+        int[] codePoints = input.codePoints().map(c -> c >= 0xD800 && c <= 0xDFFF ? 0xFFFD : c).toArray();
+        return new String(codePoints, 0, codePoints.length).getBytes(StandardCharsets.UTF_8);
     }
 
     private static int scramble(int k) {
