@@ -1,4 +1,5 @@
 # Desenvolvimento local: H2 em arquivo, dados de exemplo e credenciais de demonstração.
+# Só o `./mvnw spring-boot:run` ativa este profile (pom.xml); o jar sem profile não sobe.
 spring:
   datasource:
     url: jdbc:h2:file:./data/interruptor
