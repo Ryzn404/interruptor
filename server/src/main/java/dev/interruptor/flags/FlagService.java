@@ -124,10 +124,7 @@ public class FlagService {
     }
 
     private FlagResponse response(Project project, Flag flag) {
-        List<FlagConfig> flagConfigs = configs.findAllInProject(project.getId()).stream()
-                .filter(c -> c.getFlag().getId().equals(flag.getId()))
-                .toList();
-        return response(flag, projects.environments(project), flagConfigs);
+        return response(flag, projects.environments(project), configs.findAllByFlagId(flag.getId()));
     }
 
     private static FlagResponse response(Flag flag, List<Environment> environments, List<FlagConfig> flagConfigs) {

@@ -10,8 +10,11 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import org.hibernate.annotations.DynamicUpdate;
 
+/** @DynamicUpdate grava só as colunas alteradas: girar a chave não regrava uma versão antiga. */
 @Entity
+@DynamicUpdate
 @Table(name = "environment")
 public class Environment {
 
