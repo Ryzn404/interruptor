@@ -90,7 +90,7 @@ Every change bumps the environment version with an atomic UPDATE and writes the 
 The server and the SDK implement the same engine, each in its own language. To make sure they do not drift, `conformance/cases.json` holds:
 
 - 11 published MurmurHash3 vectors (including multibyte UTF-8);
-- 10 buckets (flag + user pairs);
+- 11 buckets (flag + user pairs), one of them with an emoji cut in half, which Java and JavaScript encode differently by default;
 - 48 evaluation cases.
 
 `ConformanceTest` (JUnit, `@TestFactory`) and `conformance.test.ts` (Vitest) read the same file, and CI runs both. Changing a rule? Change the file, and both implementations must agree.
@@ -146,17 +146,18 @@ What happens underneath, in `sdk-js/src/client.ts`:
 
 - The SDK fetches the ruleset and evaluates flags locally, with no network call per check.
 - The SSE stream uses `fetch`, not `EventSource`, so it can send the `X-SDK-Key` header.
-- If the stream drops, polling every 30 s with ETag takes over, and the SDK reconnects with a 1 s to 30 s backoff.
-- 401 and 403 (invalid or rotated key) reach the `error` listener, and the client stops.
+- If the stream drops, polling every 30 s with ETag takes over, and the SDK reconnects with a 1 s to 30 s backoff. 50 s without a single byte also counts as a drop (the server sends a ping every 20 s).
+- A failed ruleset request is retried with backoff, even while the stream is connected.
+- 401 and 403 (invalid or rotated key) reach the `error` listener, reject `ready()` and stop the client.
 - `close()` ends the stream and all timers.
 
 ## Tests
 
 | Part | Tests | Tools |
 |---|---|---|
-| Server | 122 | JUnit 5, AssertJ, MockMvc, H2 |
-| SDK | 89 | Vitest, fake fetch and fake timers |
-| Dashboard | 34 | Vitest + Testing Library |
+| Server | 126 | JUnit 5, AssertJ, MockMvc, H2 |
+| SDK | 98 | Vitest, fake fetch and fake timers |
+| Dashboard | 72 | Vitest + Testing Library |
 
 ```bash
 cd server && ./mvnw test
@@ -176,13 +177,15 @@ CI (GitHub Actions) has 3 jobs: server; Node (build, lint, typecheck and tests);
 7. **JWT in an httpOnly cookie behind a Next proxy.** The token never reaches browser JavaScript. The proxy only forwards `admin/*` and `auth/me`, and `SameSite=Lax` protects mutations against CSRF.
 8. **H2 in dev and tests, PostgreSQL in prod, with the same Flyway migrations.** No Testcontainers, because the development machine has no Docker. CI starts the compose stack with PostgreSQL to validate the migrations and the JPA mapping.
 9. **In-memory streams and a synchronous notification on the commit thread.** Simple and correct for a single instance. With several replicas, each one only notifies its own clients. The next step would be PostgreSQL LISTEN/NOTIFY or Redis pub/sub.
-10. **Audit in the same transaction** (`Propagation.MANDATORY`). There is no change without a record. A PATCH with no effect creates neither a version nor an audit entry.
+10. **Audit in the same transaction** (`Propagation.MANDATORY`). No change to a flag, environment or key goes unrecorded, and a PATCH with no effect creates neither a version nor an audit entry. Limit: the audit log is per project. Deleting a project deletes its history too, and creating a user is not audited; a global log is a next step.
+11. **PATCH with a row lock** (`SELECT ... FOR UPDATE`). Two admins changing the same flag at once do not overwrite each other: the second one waits and starts from the first one's result. Cost: the second response takes a little longer.
+12. **No default profile.** Only `./mvnw spring-boot:run` turns on the dev profile. The jar without a profile refuses to start instead of running with the development secret and password.
 
 ## Deploy
 
 Nothing has been published, and these steps have not been tested on any provider. They are a guide for the repository owner.
 
-**Server.** Use the image from `server/Dockerfile` on any container host (Render, Fly.io, Railway), plus a managed PostgreSQL. The prod profile is already set in the image.
+**Server.** Use the image from `server/Dockerfile` on any container host (Render, Fly.io, Railway), plus a managed PostgreSQL. The prod profile is already set in the image; outside Docker, run the jar with `SPRING_PROFILES_ACTIVE=prod`.
 
 - `DATABASE_URL`: `jdbc:postgresql://host:5432/database`
 - `DATABASE_USERNAME` and `DATABASE_PASSWORD`
@@ -211,6 +214,8 @@ npm run start -w dashboard
 
 - Key and ruleset caching, with event-based invalidation.
 - Notification across replicas.
+- A global audit log, covering project deletion and user creation.
+- Edge cases: 409 (not 500) for simultaneous creation of the same key, a size limit for rules, jitter in the SDK reconnect, and streams closed on shutdown.
 - Per-flag evaluation metrics.
 - Java SDK, since the engine already exists in the server.
 - Users screen in the dashboard (the API already exists).

@@ -88,7 +88,7 @@ Cada mudança incrementa a versão do ambiente com um UPDATE atômico e grava a 
 O servidor e o SDK implementam o mesmo motor, cada um na sua linguagem. Para garantir que não divergem, `conformance/cases.json` traz:
 
 - 11 vetores publicados de MurmurHash3 (incluindo UTF-8 multibyte);
-- 10 buckets (grupos de pares flag + usuário);
+- 11 buckets (grupos de pares flag + usuário), um deles com um emoji cortado ao meio, que Java e JavaScript codificam de jeitos diferentes por padrão;
 - 48 casos de avaliação.
 
 O `ConformanceTest` (JUnit, `@TestFactory`) e o `conformance.test.ts` (Vitest) leem o mesmo arquivo, e o CI roda os dois. Mudou a regra? Mude o arquivo, e as duas implementações precisam concordar.
@@ -144,17 +144,18 @@ O que acontece por baixo, em `sdk-js/src/client.ts`:
 
 - O SDK busca o ruleset e avalia as flags localmente, sem rede a cada checagem.
 - O stream SSE usa `fetch`, e não `EventSource`, para poder mandar o cabeçalho `X-SDK-Key`.
-- Se o stream cai, entra polling a cada 30 s com ETag, e o SDK tenta reconectar com backoff de 1 s a 30 s.
-- 401 e 403 (chave inválida ou girada) chegam ao listener `error`, e o cliente para.
+- Se o stream cai, entra polling a cada 30 s com ETag, e o SDK tenta reconectar com backoff de 1 s a 30 s. 50 s sem nenhum byte também contam como queda (o servidor manda um ping a cada 20 s).
+- Uma busca do ruleset que falha é repetida com backoff, mesmo com o stream conectado.
+- 401 e 403 (chave inválida ou girada) chegam ao listener `error`, rejeitam `ready()` e param o cliente.
 - `close()` encerra o stream e os timers.
 
 ## Testes
 
 | Parte | Testes | Ferramentas |
 |---|---|---|
-| Servidor | 122 | JUnit 5, AssertJ, MockMvc, H2 |
-| SDK | 89 | Vitest, fetch falso e timers falsos |
-| Painel | 34 | Vitest + Testing Library |
+| Servidor | 126 | JUnit 5, AssertJ, MockMvc, H2 |
+| SDK | 98 | Vitest, fetch falso e timers falsos |
+| Painel | 72 | Vitest + Testing Library |
 
 ```bash
 cd server && ./mvnw test
@@ -174,13 +175,15 @@ O CI (GitHub Actions) tem 3 jobs: servidor; Node (build, lint, typecheck e teste
 7. **JWT em cookie httpOnly atrás de um proxy do Next.** O token nunca chega ao JavaScript do navegador. O proxy só repassa `admin/*` e `auth/me`, e `SameSite=Lax` protege as mutações contra CSRF.
 8. **H2 no dev e nos testes, PostgreSQL no prod, com o mesmo Flyway.** Sem Testcontainers, porque a máquina de desenvolvimento não tem Docker. O CI sobe o compose com PostgreSQL para validar as migrações e o mapeamento JPA.
 9. **Streams em memória e aviso síncrono na thread do commit.** É simples e certo para uma instância. Com várias réplicas, cada uma só avisa os próprios clientes. O próximo passo seria LISTEN/NOTIFY do PostgreSQL ou Redis pub/sub.
-10. **Auditoria na mesma transação** (`Propagation.MANDATORY`). Não existe mudança sem registro. Um PATCH sem efeito não gera versão nem auditoria.
+10. **Auditoria na mesma transação** (`Propagation.MANDATORY`). Nenhuma mudança de flag, ambiente ou chave fica sem registro, e um PATCH sem efeito não gera versão nem auditoria. Limite: a auditoria é por projeto. Excluir um projeto apaga o histórico junto, e criar usuário não é auditado; um log global é um próximo passo.
+11. **PATCH com lock de linha** (`SELECT ... FOR UPDATE`). Dois admins mudando a mesma flag ao mesmo tempo não se sobrescrevem: o segundo espera e parte do resultado do primeiro. Custo: a segunda resposta demora um pouco mais.
+12. **Sem profile padrão.** Só o `./mvnw spring-boot:run` ativa o profile dev. O jar sem profile recusa subir, em vez de rodar com o segredo e a senha de desenvolvimento.
 
 ## Deploy
 
 Nada foi publicado, e estes passos não foram testados em nenhum provedor. Ficam como roteiro para o dono do repositório.
 
-**Servidor.** Use a imagem do `server/Dockerfile` em qualquer host de containers (Render, Fly.io, Railway), mais um PostgreSQL gerenciado. O profile prod já vem na imagem.
+**Servidor.** Use a imagem do `server/Dockerfile` em qualquer host de containers (Render, Fly.io, Railway), mais um PostgreSQL gerenciado. O profile prod já vem na imagem; fora do Docker, rode o jar com `SPRING_PROFILES_ACTIVE=prod`.
 
 - `DATABASE_URL`: `jdbc:postgresql://host:5432/banco`
 - `DATABASE_USERNAME` e `DATABASE_PASSWORD`
@@ -209,6 +212,8 @@ npm run start -w dashboard
 
 - Cache de chaves e do ruleset, com invalidação por evento.
 - Aviso entre réplicas.
+- Log de auditoria global, com exclusão de projetos e criação de usuários.
+- Bordas: 409 (e não 500) para criações simultâneas da mesma chave, limite de tamanho das regras, jitter na reconexão do SDK e streams fechados no desligamento.
 - Métricas de avaliação por flag.
 - SDK Java, já que o motor existe no servidor.
 - Tela de usuários no painel (a API já existe).
