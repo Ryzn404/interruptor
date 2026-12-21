@@ -16,7 +16,10 @@ export interface ClientOptions {
 }
 
 export interface InterruptorClient {
-  /** Resolve quando o primeiro ruleset chega. Se a primeira carga falhar, rejeita com o motivo. */
+  /**
+   * Resolve quando o primeiro ruleset chega. Se uma tentativa falhar antes disso, rejeita com o
+   * motivo; chamar de novo espera a próxima. Depois de 401/403 ou `close()`, sempre rejeita.
+   */
   ready(): Promise<void>;
   /** Avalia a flag localmente. Antes da primeira carga, devolve `fallback`. */
   isEnabled(flagKey: string, context?: EvaluationContext, fallback?: boolean): boolean;
@@ -41,6 +44,9 @@ export class InterruptorError extends Error {
 
 const INITIAL_BACKOFF_MS = 1_000;
 const MAX_BACKOFF_MS = 30_000;
+const REQUEST_TIMEOUT_MS = 10_000;
+/** O servidor manda um comentário a cada 20 s. Sem nenhum byte por este tempo, a conexão morreu. */
+const STREAM_IDLE_MS = 50_000;
 
 interface Deferred {
   promise: Promise<void>;
@@ -76,7 +82,7 @@ export function createClient(options: ClientOptions): InterruptorClient {
   const streaming = options.streaming ?? true;
   const pollIntervalMs = options.pollIntervalMs ?? 30_000;
   const headers = { 'X-SDK-Key': options.sdkKey };
-  const abort = new AbortController();
+  const shutdown = new AbortController();
   const changeListeners = new Set<(keys: string[]) => void>();
   const errorListeners = new Set<(error: Error) => void>();
 
@@ -85,8 +91,15 @@ export function createClient(options: ClientOptions): InterruptorClient {
   let readiness = deferred();
   let isReady = false;
   let closed = false;
-  let pollTimer: ReturnType<typeof setTimeout> | undefined;
-  let backoffTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** O stream está entregando dados: não precisa de polling. */
+  let connected = false;
+  let syncing = false;
+  let syncAgain = false;
+  let lastSyncFailed = false;
+  let retryDelay = INITIAL_BACKOFF_MS;
+  let syncTimer: ReturnType<typeof setTimeout> | undefined;
+  let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 
   function notify<T>(listeners: Set<(value: T) => void>, value: T): void {
     for (const listener of listeners) {
@@ -105,32 +118,88 @@ export function createClient(options: ClientOptions): InterruptorClient {
     notify(errorListeners, error instanceof Error ? error : new InterruptorError(String(error)));
   }
 
-  async function fetchRuleset(): Promise<void> {
-    const response = await doFetch(`${baseUrl}/api/client/ruleset`, {
-      headers: etag ? { ...headers, 'If-None-Match': etag } : headers,
-      signal: abort.signal,
-    });
-    if (response.status === 304) return;
-    if (!response.ok) {
-      throw new InterruptorError(`Ruleset request failed with status ${response.status}`, response.status);
-    }
-    const next = (await response.json()) as Ruleset;
-    if (closed || (ruleset && next.version < ruleset.version)) return;
-    const first = ruleset === undefined;
-    const keys = changedKeys(ruleset, next);
-    ruleset = next;
-    etag = response.headers.get('ETag') ?? undefined;
-    if (first || keys.length > 0) notify(changeListeners, keys);
+  /** Um AbortSignal que dispara no close() ou depois de `ms` sem `touch()`. */
+  function deadline(ms: number, message: string) {
+    const controller = new AbortController();
+    const onShutdown = () => controller.abort(shutdown.signal.reason);
+    shutdown.signal.addEventListener('abort', onShutdown, { once: true });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const touch = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => controller.abort(new InterruptorError(message)), ms);
+    };
+    touch();
+    return {
+      signal: controller.signal,
+      touch,
+      done: () => {
+        clearTimeout(timer);
+        shutdown.signal.removeEventListener('abort', onShutdown);
+      },
+    };
   }
 
-  /** Busca o ruleset; trata prontidão, erros e chave inválida. */
-  async function sync(): Promise<void> {
+  async function fetchRuleset(): Promise<void> {
+    const limit = deadline(REQUEST_TIMEOUT_MS, `Ruleset request timed out after ${REQUEST_TIMEOUT_MS} ms`);
     try {
-      await fetchRuleset();
+      const response = await doFetch(`${baseUrl}/api/client/ruleset`, {
+        headers: etag ? { ...headers, 'If-None-Match': etag } : headers,
+        signal: limit.signal,
+      });
+      if (response.status === 304) return;
+      if (!response.ok) {
+        throw new InterruptorError(`Ruleset request failed with status ${response.status}`, response.status);
+      }
+      const next = (await response.json()) as Ruleset;
+      if (closed) return;
+      const first = ruleset === undefined;
+      const keys = changedKeys(ruleset, next);
+      ruleset = next;
+      etag = response.headers.get('ETag') ?? undefined;
+      if (first || keys.length > 0) notify(changeListeners, keys);
+    } finally {
+      limit.done();
+    }
+  }
+
+  function schedule(delay: number): void {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => {
+      syncTimer = undefined;
+      void sync();
+    }, delay);
+  }
+
+  function unschedule(): void {
+    clearTimeout(syncTimer);
+    syncTimer = undefined;
+  }
+
+  /**
+   * Busca o ruleset, um GET por vez: respostas fora de ordem não existem, e a última sempre vale.
+   * Falhou? Tenta de novo com backoff, mesmo com o stream conectado. Sem stream, vira polling.
+   */
+  async function sync(): Promise<void> {
+    if (closed) return;
+    if (syncing) {
+      syncAgain = true;
+      return;
+    }
+    syncing = true;
+    unschedule();
+    try {
+      do {
+        syncAgain = false;
+        await fetchRuleset();
+      } while (syncAgain && !closed);
+      if (closed) return;
+      lastSyncFailed = false;
+      retryDelay = INITIAL_BACKOFF_MS;
       if (!isReady) {
         isReady = true;
         readiness.resolve();
       }
+      if (!connected) schedule(pollIntervalMs);
     } catch (error) {
       if (closed) return;
       if (!isReady) {
@@ -139,86 +208,94 @@ export function createClient(options: ClientOptions): InterruptorClient {
         failed.reject(error);
       }
       reportError(error);
-      if (isAuthError(error)) stop();
+      if (closed) return;
+      if (isAuthError(error)) {
+        stop(error);
+        return;
+      }
+      lastSyncFailed = true;
+      schedule(connected ? retryDelay : Math.min(retryDelay, pollIntervalMs));
+      retryDelay = Math.min(retryDelay * 2, MAX_BACKOFF_MS);
+    } finally {
+      syncing = false;
     }
-  }
-
-  function startPolling(): void {
-    if (closed || pollTimer !== undefined) return;
-    pollTimer = setTimeout(async () => {
-      pollTimer = undefined;
-      await sync();
-      startPolling();
-    }, pollIntervalMs);
-  }
-
-  function stopPolling(): void {
-    clearTimeout(pollTimer);
-    pollTimer = undefined;
-  }
-
-  function wait(ms: number): Promise<void> {
-    return new Promise((resolve) => {
-      backoffTimer = setTimeout(resolve, ms);
-    });
   }
 
   function onVersion(data: string): void {
     try {
       const { version } = JSON.parse(data) as { version: number };
-      if (!ruleset || version > ruleset.version) void sync();
+      if (version !== ruleset?.version) void sync();
     } catch {
       // Evento malformado: o próximo evento ou o polling corrige.
     }
   }
 
+  function wait(ms: number): Promise<void> {
+    return new Promise((resolve) => {
+      reconnectTimer = setTimeout(resolve, ms);
+    });
+  }
+
   async function stream(): Promise<void> {
     let backoff = INITIAL_BACKOFF_MS;
     while (!closed) {
+      const limit = deadline(STREAM_IDLE_MS, `Stream sent no data for ${STREAM_IDLE_MS} ms`);
       try {
         const response = await doFetch(`${baseUrl}/api/client/stream`, {
           headers: { ...headers, Accept: 'text/event-stream' },
-          signal: abort.signal,
+          signal: limit.signal,
         });
         if (!response.ok || !response.body) {
           throw new InterruptorError(`Stream request failed with status ${response.status}`, response.status);
         }
-        stopPolling();
-        backoff = INITIAL_BACKOFF_MS;
-        await readSseStream(response.body, (event) => {
-          if (event.event === 'version') onVersion(event.data);
-        });
+        await readSseStream(
+          response.body,
+          (event) => {
+            if (event.event === 'version') onVersion(event.data);
+          },
+          () => {
+            limit.touch();
+            if (connected) return;
+            // Só conta como conectado quando chega algum byte: um proxy pode segurar a resposta.
+            connected = true;
+            backoff = INITIAL_BACKOFF_MS;
+            if (!lastSyncFailed) unschedule();
+          },
+        );
       } catch (error) {
         if (closed) return;
         reportError(error);
         if (isAuthError(error)) {
-          stop();
+          stop(error);
           return;
         }
+      } finally {
+        limit.done();
+        connected = false;
       }
       if (closed) return;
-      startPolling();
+      if (syncTimer === undefined && !syncing) schedule(pollIntervalMs);
       await wait(backoff);
       backoff = Math.min(backoff * 2, MAX_BACKOFF_MS);
     }
   }
 
-  function stop(): void {
+  function stop(reason: unknown): void {
+    if (closed) return;
     closed = true;
-    abort.abort();
-    stopPolling();
-    clearTimeout(backoffTimer);
+    shutdown.abort();
+    unschedule();
+    clearTimeout(reconnectTimer);
+    if (!isReady) readiness.reject(reason);
   }
 
   void (async () => {
     await sync();
-    if (closed) return;
-    if (streaming) void stream();
-    else startPolling();
+    if (!closed && streaming) void stream();
   })();
 
   return {
-    ready: () => (isReady ? Promise.resolve() : readiness.promise),
+    ready: () => readiness.promise,
     isEnabled: (flagKey, context = {}, fallback = false) =>
       ruleset ? evaluateFlag(ruleset.flags[flagKey], context, fallback).value : fallback,
     evaluate: (flagKey, context = {}, fallback = false) =>
@@ -233,6 +310,6 @@ export function createClient(options: ClientOptions): InterruptorClient {
       };
     },
     getRuleset: () => ruleset,
-    close: stop,
+    close: () => stop(new InterruptorError('Client closed before the first ruleset arrived')),
   } as InterruptorClient;
 }

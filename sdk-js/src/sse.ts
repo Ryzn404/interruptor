@@ -44,10 +44,11 @@ export function createSseParser(onEvent: (event: SseEvent) => void): { push(chun
   };
 }
 
-/** Lê um corpo `text/event-stream` até o fim, entregando cada evento. */
+/** Lê um corpo `text/event-stream` até o fim, entregando cada evento. `onChunk` avisa que chegou algum byte. */
 export async function readSseStream(
   body: ReadableStream<Uint8Array>,
   onEvent: (event: SseEvent) => void,
+  onChunk: () => void = () => undefined,
 ): Promise<void> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
@@ -56,6 +57,7 @@ export async function readSseStream(
     for (;;) {
       const { done, value } = await reader.read();
       if (done) return;
+      onChunk();
       parser.push(decoder.decode(value, { stream: true }));
     }
   } finally {
