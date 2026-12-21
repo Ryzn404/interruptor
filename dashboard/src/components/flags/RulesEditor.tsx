@@ -9,10 +9,11 @@ interface Row {
   attribute: string;
   operator: string;
   text: string;
+  values: string[];
 }
 
-const toRow = (r: Rule): Row => ({ attribute: r.attribute, operator: r.operator, text: r.values.join(", ") });
-const toRule = (r: Row): Rule => ({ attribute: r.attribute.trim(), operator: r.operator, values: parseValues(r.text) });
+const toRow = (r: Rule): Row => ({ attribute: r.attribute, operator: r.operator, text: r.values.join(", "), values: r.values });
+const toRule = (r: Row): Rule => ({ attribute: r.attribute.trim(), operator: r.operator, values: r.values });
 
 /** Editor de regras. Mantém o texto digitado localmente; para recarregar de fora, troque a `key`. */
 export function RulesEditor({ rules, onChange, disabled }: { rules: Rule[]; onChange: (rules: Rule[]) => void; disabled?: boolean }) {
@@ -25,7 +26,7 @@ export function RulesEditor({ rules, onChange, disabled }: { rules: Rule[]; onCh
 
   return (
     <div className="space-y-3">
-      {rows.length === 0 && <p className="text-sm text-slate-600">Sem regras: a flag vale para todos os usuários.</p>}
+      {rows.length === 0 && <p className="text-sm text-slate-600">Sem regras, o rollout vale para todos os usuários.</p>}
       {rows.map((row, i) => {
         const error = validateRule(toRule(row));
         return (
@@ -63,7 +64,7 @@ export function RulesEditor({ rules, onChange, disabled }: { rules: Rule[]; onCh
                   value={row.text}
                   disabled={disabled}
                   placeholder="BR, PT"
-                  onChange={(e) => update(rows.map((r, j) => (j === i ? { ...r, text: e.target.value } : r)))}
+                  onChange={(e) => update(rows.map((r, j) => (j === i ? { ...r, text: e.target.value, values: parseValues(e.target.value) } : r)))}
                 />
               </label>
               <Button variant="ghost" disabled={disabled} aria-label={`Remover regra ${i + 1}`} onClick={() => update(rows.filter((_, j) => j !== i))}>
@@ -78,7 +79,7 @@ export function RulesEditor({ rules, onChange, disabled }: { rules: Rule[]; onCh
           </div>
         );
       })}
-      <Button disabled={disabled || rows.length >= 20} onClick={() => update([...rows, { attribute: "", operator: "equals", text: "" }])}>
+      <Button disabled={disabled || rows.length >= 20} onClick={() => update([...rows, { attribute: "", operator: "equals", text: "", values: [] }])}>
         Adicionar regra
       </Button>
       <p className="text-xs text-slate-600">Separe vários valores por vírgula. Todas as regras precisam bater (E).</p>

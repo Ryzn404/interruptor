@@ -80,6 +80,32 @@ describe("FlagToggle", () => {
     await waitFor(() => expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("false"));
   });
 
+  it("volta ao estado anterior e avisa quando a rede cai", async () => {
+    patch.mockRejectedValue(new TypeError("Failed to fetch"));
+    renderHost();
+    await userEvent.click(await screen.findByRole("switch"));
+    expect((await screen.findByRole("alert")).textContent).toBe("Não foi possível falar com o servidor.");
+    await waitFor(() => expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("false"));
+  });
+
+  it("ignora novos cliques enquanto o PATCH da mesma flag não voltou, sem usar disabled", async () => {
+    let release!: (r: Response) => void;
+    patch.mockReturnValue(new Promise<Response>((res) => (release = res)));
+    renderHost();
+    const toggle = (await screen.findByRole("switch")) as HTMLButtonElement;
+    expect(toggle.getAttribute("aria-busy")).not.toBe("true");
+
+    await userEvent.click(toggle);
+    await userEvent.click(toggle);
+    expect(patch).toHaveBeenCalledTimes(1);
+    expect(toggle.getAttribute("aria-busy")).toBe("true");
+    expect(toggle.disabled).toBe(false);
+
+    const updated = { ...flag, environments: { production: { ...flag.environments.production, enabled: true } } };
+    release(json(200, updated));
+    await waitFor(() => expect(screen.getByRole("switch").getAttribute("aria-busy")).not.toBe("true"));
+  });
+
   it("fica desabilitado para VIEWER", async () => {
     renderHost(false);
     expect((await screen.findByRole("switch")) as HTMLButtonElement).toHaveProperty("disabled", true);

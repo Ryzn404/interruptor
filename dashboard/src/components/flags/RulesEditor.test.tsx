@@ -58,4 +58,25 @@ describe("RulesEditor", () => {
     await userEvent.type(screen.getByLabelText("Valores"), ", free");
     expect((screen.getByRole("alert")).textContent).toMatch(/exatamente um valor/i);
   });
+
+  it("editar uma regra não refaz o split dos valores de outra com vírgula", async () => {
+    render(
+      <Host
+        initial={[
+          { attribute: "city", operator: "in", values: ["São Paulo, SP"] },
+          { attribute: "country", operator: "in", values: ["BR"] },
+        ]}
+      />,
+    );
+    await userEvent.type(screen.getAllByLabelText("Valores")[1], ", PT");
+    expect(out()).toEqual([
+      { attribute: "city", operator: "in", values: ["São Paulo, SP"] },
+      { attribute: "country", operator: "in", values: ["BR", "PT"] },
+    ]);
+  });
+
+  it("mostra a mensagem do rollout quando não há regras", () => {
+    render(<Host />);
+    expect(screen.getByText("Sem regras, o rollout vale para todos os usuários.")).toBeTruthy();
+  });
 });

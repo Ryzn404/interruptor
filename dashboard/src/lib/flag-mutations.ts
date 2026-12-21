@@ -15,14 +15,16 @@ export function updateFlagConfig(
   patch: FlagConfigPatch,
 ): Promise<unknown> {
   return mutate<Flag[]>(flagsKey(project), patchFlagConfig(project, flagKey, env, patch) as Promise<unknown> as Promise<Flag[]>, {
-    optimisticData: (current?: Flag[]) =>
-      (current ?? []).map((f) =>
+    // Parte da lista exibida (com otimismos pendentes), não da confirmada: vários cliques seguidos se somam.
+    optimisticData: (committed?: Flag[], displayed?: Flag[]) =>
+      (displayed ?? committed ?? []).map((f) =>
         f.key === flagKey && f.environments[env]
           ? { ...f, environments: { ...f.environments, [env]: { ...f.environments[env], ...patch } } }
           : f,
       ),
-    populateCache: ((updated: Flag, current?: Flag[]) => (current ?? []).map((f) => (f.key === updated.key ? updated : f))) as unknown as boolean,
+    // O que vale é o que o servidor devolve na revalidação; não escrevemos a resposta do PATCH no cache.
+    populateCache: false,
     rollbackOnError: true,
-    revalidate: false,
+    revalidate: true,
   });
 }
