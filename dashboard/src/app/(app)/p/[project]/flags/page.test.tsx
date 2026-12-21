@@ -1,0 +1,105 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { SWRConfig } from "swr";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Flag } from "@/lib/types";
+import FlagsPage from "./page";
+
+vi.mock("next/navigation", () => ({ useParams: () => ({ project: "loja" }) }));
+
+const cfg = { enabled: false, defaultValue: false, rolloutPercentage: 100, rules: [], updatedAt: "2026-01-01T00:00:00Z" };
+const flag: Flag = {
+  key: "a",
+  name: "Flag A",
+  description: "",
+  createdAt: "2026-01-01T00:00:00Z",
+  environments: { production: cfg, staging: cfg },
+};
+const project = {
+  key: "loja",
+  name: "Loja",
+  createdAt: "2026-01-01T00:00:00Z",
+  environments: [
+    { key: "production", name: "Produção" },
+    { key: "staging", name: "Staging" },
+  ],
+};
+const json = (status: number, body: unknown, type = "application/json") =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": type } });
+
+function backend(opts: { role?: "ADMIN" | "VIEWER"; projectsFail?: boolean; patch?: () => Promise<Response> } = {}) {
+  const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    if (init?.method === "PATCH") return opts.patch?.() ?? new Promise<Response>(() => undefined);
+    if (url.endsWith("auth/me")) return Promise.resolve(json(200, { username: "u", role: opts.role ?? "ADMIN" }));
+    if (url.endsWith("admin/projects")) return Promise.resolve(opts.projectsFail ? json(500, { detail: "boom" }) : json(200, [project]));
+    return Promise.resolve(json(200, [flag]));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+const settle = () =>
+  act(async () => {
+    await new Promise((r) => setTimeout(r, 50));
+  });
+const mount = () =>
+  render(
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
+      <FlagsPage />
+    </SWRConfig>,
+  );
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("FlagsPage", () => {
+  it("ADMIN pode mexer: interruptor e Nova flag habilitados", async () => {
+    backend({ role: "ADMIN" });
+    mount();
+    await screen.findByRole("switch", { name: /Flag A/ });
+    await waitFor(() => expect((screen.getByRole("switch", { name: /Flag A/ }) as HTMLButtonElement).disabled).toBe(false));
+    expect((screen.getByRole("button", { name: "Nova flag" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("VIEWER (papel vindo da sessão) vê tudo desabilitado", async () => {
+    const fetchMock = backend({ role: "VIEWER" });
+    mount();
+    await screen.findByRole("switch", { name: /Flag A/ });
+    await settle();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("auth/me"))).toBe(true);
+    expect((screen.getByRole("switch", { name: /Flag A/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Nova flag" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("o erro de um ambiente não continua ao trocar de aba", async () => {
+    backend({ patch: () => Promise.resolve(json(403, { detail: "Seu papel não permite esta ação." }, "application/problem+json")) });
+    mount();
+    await waitFor(() => expect((screen.getByRole("switch", { name: /Flag A/ }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("switch", { name: /Flag A/ }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Seu papel não permite esta ação.");
+
+    await userEvent.click(screen.getByRole("button", { name: "Staging" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("avisa quando a lista de projetos falha, em vez de ficar em branco", async () => {
+    backend({ projectsFail: true });
+    mount();
+    expect((await screen.findByRole("alert")).textContent).toBe("Não foi possível carregar os projetos.");
+  });
+
+  it("mostra carregando enquanto os projetos não chegam", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (url.endsWith("admin/projects")) return new Promise<Response>(() => undefined);
+        return Promise.resolve(json(200, url.endsWith("auth/me") ? { username: "u", role: "ADMIN" } : [flag]));
+      }),
+    );
+    mount();
+    await settle();
+    expect(screen.getByRole("status").textContent).toMatch(/Carregando/);
+  });
+});

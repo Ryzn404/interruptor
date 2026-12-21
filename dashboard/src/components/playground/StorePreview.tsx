@@ -4,12 +4,12 @@ import { useFlag } from "interruptor-sdk/react";
 import type { EvaluationContext } from "interruptor-sdk";
 
 const PRODUCTS = [
-  { emoji: "👕", name: "Camiseta Básica", price: 59.9, rating: 4.7, reviews: 128 },
-  { emoji: "👟", name: "Tênis Urbano", price: 289.9, rating: 4.5, reviews: 342 },
-  { emoji: "🎒", name: "Mochila Executiva", price: 179.0, rating: 4.8, reviews: 76 },
+  { emoji: "👕", name: "Camiseta Básica", priceCents: 5990, rating: 4.7, reviews: 128 },
+  { emoji: "👟", name: "Tênis Urbano", priceCents: 28990, rating: 4.5, reviews: 342 },
+  { emoji: "🎒", name: "Mochila Executiva", priceCents: 17900, rating: 4.8, reviews: 76 },
 ];
 
-const brl = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const brl = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 export function StorePreview({ context }: { context: EvaluationContext }) {
   const banner = useFlag("banner-promocao", context);
@@ -44,14 +44,14 @@ export function StorePreview({ context }: { context: EvaluationContext }) {
                 <span aria-hidden="true" className="text-amber-500">★★★★★</span> {p.rating.toLocaleString("pt-BR")} ({p.reviews} avaliações)
               </p>
             )}
-            <p className="text-base font-semibold">{brl(p.price)}</p>
+            <p className="text-base font-semibold">{brl(p.priceCents)}</p>
             {freeShipping && (
               <span className={`w-fit rounded-full px-2 py-0.5 text-xs font-medium ${dark ? "bg-emerald-900 text-emerald-200" : "bg-emerald-100 text-emerald-800"}`}>Frete grátis</span>
             )}
             <button
               type="button"
               className={`mt-auto rounded-md px-2 py-2 text-sm leading-tight font-medium text-balance ${
-                oneClick ? "bg-emerald-600 text-white hover:bg-emerald-700" : dark ? "bg-slate-600 text-white hover:bg-slate-500" : "bg-slate-800 text-white hover:bg-slate-700"
+                oneClick ? "bg-emerald-700 text-white hover:bg-emerald-800" : dark ? "bg-slate-600 text-white hover:bg-slate-500" : "bg-slate-800 text-white hover:bg-slate-700"
               }`}
             >
               {oneClick ? "Comprar em 1 clique" : "Adicionar ao carrinho"}

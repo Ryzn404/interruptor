@@ -11,7 +11,7 @@ const REASONS: Record<EvaluationReason, string> = {
 
 export const reasonLabel = (reason: EvaluationReason) => REASONS[reason] ?? reason;
 
-export const describeBucket = (bucket: number, percentage: number) => `bucket ${bucket} de 100, liberado até ${percentage}`;
+export const describeBucket = (bucket: number, percentage: number) => `bucket ${bucket} de 100, liberado abaixo de ${percentage}`;
 
 export function describeChange(version: number, changedKeys: string[], first: boolean, flagCount: number) {
   if (first) return `Ruleset v${version} carregado (${flagCount} ${flagCount === 1 ? "flag" : "flags"})`;

@@ -103,13 +103,12 @@ function KeyPanel({ project, env }: { project: string; env: Environment }) {
             </select>
           </div>
         </div>
-        <div role="tablist" aria-label="Linguagem" className="flex gap-1 border-b border-slate-200">
+        <div role="group" aria-label="Linguagem" className="flex gap-1 border-b border-slate-200">
           {(["node", "react"] as const).map((k) => (
             <button
               key={k}
               type="button"
-              role="tab"
-              aria-selected={kind === k}
+              aria-pressed={kind === k}
               onClick={() => setKind(k)}
               className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-emerald-600 ${
                 kind === k ? "border-emerald-600 text-emerald-800" : "border-transparent text-slate-600 hover:text-slate-900"
