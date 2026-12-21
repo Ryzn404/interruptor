@@ -4,7 +4,7 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 import { useAudit, useEnvironments, useFlags } from "@/lib/api";
 import { describeAuditEvent } from "@/lib/audit";
-import { inputClass } from "@/components/ui/Button";
+import { Button, inputClass } from "@/components/ui/Button";
 import { ErrorNote, Loading } from "@/components/ui/Notice";
 
 const formatDate = (iso: string) =>
@@ -15,10 +15,9 @@ export default function AuditPage() {
   const [flagKey, setFlagKey] = useState("");
   const { data: flags } = useFlags(project);
   const { data: environments } = useEnvironments(project);
-  const { data, error } = useAudit(project, flagKey || undefined);
+  const { items, loaded, error, hasMore, loadingMore, loadMore } = useAudit(project, flagKey || undefined);
 
   const envName = (key: string) => environments?.find((e) => e.key === key)?.name;
-  const items = [...(data?.items ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id);
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
@@ -40,8 +39,8 @@ export default function AuditPage() {
       </div>
 
       {error && <ErrorNote>Não foi possível carregar a auditoria.</ErrorNote>}
-      {!data && !error && <Loading />}
-      {data && items.length === 0 && (
+      {!loaded && !error && <Loading />}
+      {loaded && items.length === 0 && (
         <p className="rounded-lg border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-600">Nenhum evento registrado.</p>
       )}
 
@@ -76,6 +75,11 @@ export default function AuditPage() {
           );
         })}
       </ol>
+      {hasMore && (
+        <Button onClick={loadMore} disabled={loadingMore}>
+          {loadingMore ? "Carregando…" : "Carregar mais"}
+        </Button>
+      )}
     </div>
   );
 }

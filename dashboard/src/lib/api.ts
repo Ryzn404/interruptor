@@ -1,4 +1,5 @@
 import useSWR from "swr";
+import useSWRInfinite from "swr/infinite";
 import type { AuditPage, Environment, Flag, FlagConfigPatch, Me, Project } from "./types";
 
 export class ApiError extends Error {
@@ -72,9 +73,25 @@ export function useEnvironments(project: string) {
   return useSWR<Environment[]>(`admin/projects/${project}/environments`, apiFetch);
 }
 
+const AUDIT_PAGE_SIZE = 50;
+
+/** Auditoria paginada; trocar `flagKey` muda a chave da primeira página e recomeça do início. */
 export function useAudit(project: string, flagKey?: string) {
-  const query = flagKey ? `?flagKey=${encodeURIComponent(flagKey)}` : "";
-  return useSWR<AuditPage>(`admin/projects/${project}/audit${query}`, apiFetch);
+  const { data, error, size, setSize, isValidating } = useSWRInfinite<AuditPage>((index) => {
+    const filter = flagKey ? `&flagKey=${encodeURIComponent(flagKey)}` : "";
+    return `admin/projects/${project}/audit?page=${index}&size=${AUDIT_PAGE_SIZE}${filter}`;
+  }, apiFetch);
+  const items = data?.flatMap((p) => p.items) ?? [];
+  const last = data?.[data.length - 1];
+  const hasMore = !!last && last.items.length > 0 && items.length < last.totalItems;
+  return {
+    items,
+    loaded: data !== undefined,
+    error,
+    hasMore,
+    loadingMore: isValidating && size > (data?.length ?? 0),
+    loadMore: () => setSize(size + 1),
+  };
 }
 
 export function patchFlagConfig(project: string, flag: string, env: string, patch: FlagConfigPatch) {
