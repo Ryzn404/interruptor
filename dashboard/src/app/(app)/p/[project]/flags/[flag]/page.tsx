@@ -8,7 +8,7 @@ import { deleteFlag, flagsKey, useFlags, useProjects } from "@/lib/api";
 import { errorMessage, updateFlagConfig } from "@/lib/flag-mutations";
 import { useCanWrite } from "@/lib/hooks";
 import { validateRules } from "@/lib/rules";
-import type { Flag, FlagConfig, Rule } from "@/lib/types";
+import type { Flag, FlagConfig, FlagConfigPatch } from "@/lib/types";
 import { FlagToggle } from "@/components/flags/FlagToggle";
 import { RolloutSlider } from "@/components/flags/RolloutSlider";
 import { RulesEditor } from "@/components/flags/RulesEditor";
@@ -21,7 +21,7 @@ export default function FlagPage() {
   const { project, flag: flagKey } = useParams<{ project: string; flag: string }>();
   const router = useRouter();
   const { mutate } = useSWRConfig();
-  const { data: projects } = useProjects();
+  const { data: projects, error: projectsError } = useProjects();
   const { data: flags, error } = useFlags(project);
   const canWrite = useCanWrite();
   const [envChoice, setEnvChoice] = useState<string | null>(null);
@@ -45,7 +45,8 @@ export default function FlagPage() {
   }
 
   if (error) return <ErrorNote>Não foi possível carregar a flag.</ErrorNote>;
-  if (!flags) return <Loading />;
+  if (projectsError) return <ErrorNote>Não foi possível carregar os projetos.</ErrorNote>;
+  if (!flags || !projects) return <Loading />;
   if (!flag) {
     return (
       <div className="space-y-3">
@@ -108,25 +109,42 @@ export default function FlagPage() {
   );
 }
 
+type Draft = Pick<FlagConfigPatch, "rules" | "rolloutPercentage" | "defaultValue">;
+
 function ConfigEditor({ project, flag, env, config, canWrite }: { project: string; flag: Flag; env: string; config: FlagConfig; canWrite: boolean }) {
   const { mutate } = useSWRConfig();
-  const [rules, setRules] = useState<Rule[]>(config.rules);
-  const [rollout, setRollout] = useState(config.rolloutPercentage);
-  const [defaultValue, setDefaultValue] = useState(config.defaultValue);
+  // Só guardamos o que o usuário mexeu; o resto acompanha o servidor.
+  const [draft, setDraft] = useState<Draft>({});
+  const rules = draft.rules ?? config.rules;
+  const rollout = draft.rolloutPercentage ?? config.rolloutPercentage;
+  const defaultValue = draft.defaultValue ?? config.defaultValue;
+  // O editor de regras guarda o texto localmente: só o recarregamos enquanto não há edição.
+  const serverRules = JSON.stringify(config.rules);
+  const [rulesKey, setRulesKey] = useState(serverRules);
+  if (draft.rules === undefined && rulesKey !== serverRules) setRulesKey(serverRules);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const validation = validateRules(rules);
-  const dirty =
-    rollout !== config.rolloutPercentage || defaultValue !== config.defaultValue || JSON.stringify(rules) !== JSON.stringify(config.rules);
+  const dirty = Object.keys(draft).length > 0;
+
+  function edit<K extends keyof Draft>(field: K, value: NonNullable<Draft[K]>) {
+    setDraft((d) => {
+      const next = { ...d };
+      if (JSON.stringify(value) === JSON.stringify(config[field])) delete next[field];
+      else next[field] = value;
+      return next;
+    });
+  }
 
   async function save() {
     setBusy(true);
     setError(null);
     setSaved(false);
     try {
-      await updateFlagConfig(mutate, project, flag.key, env, { rules, rolloutPercentage: rollout, defaultValue });
+      await updateFlagConfig(mutate, project, flag.key, env, draft);
+      setDraft({});
       setSaved(true);
     } catch (e) {
       setError(errorMessage(e));
@@ -141,7 +159,7 @@ function ConfigEditor({ project, flag, env, config, canWrite }: { project: strin
         <div>
           <h2 className="font-medium">{config.enabled ? "Ligada" : "Desligada"}</h2>
           <p className="text-sm text-slate-600">
-            {config.enabled ? "A flag está avaliando regras e rollout neste ambiente." : "Todos recebem o valor padrão neste ambiente."}
+            {config.enabled ? "A flag está avaliando regras e rollout neste ambiente." : "Todos recebem false neste ambiente. O valor padrão só vale com a flag ligada."}
           </p>
         </div>
         <FlagToggle project={project} flag={flag} env={env} canWrite={canWrite} />
@@ -149,12 +167,12 @@ function ConfigEditor({ project, flag, env, config, canWrite }: { project: strin
 
       <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
         <h2 className="font-medium">Regras de público</h2>
-        <RulesEditor rules={rules} onChange={setRules} disabled={!canWrite} />
+        <RulesEditor key={rulesKey} rules={rules} onChange={(r) => edit("rules", r)} disabled={!canWrite} />
       </section>
 
       <section className="rounded-lg border border-slate-200 bg-white p-4">
         <h2 className="mb-3 font-medium">Rollout</h2>
-        <RolloutSlider value={rollout} onChange={setRollout} hasRules={rules.length > 0} disabled={!canWrite} />
+        <RolloutSlider value={rollout} onChange={(v) => edit("rolloutPercentage", v)} hasRules={rules.length > 0} disabled={!canWrite} />
       </section>
 
       <section className="rounded-lg border border-slate-200 bg-white p-4">
@@ -165,7 +183,7 @@ function ConfigEditor({ project, flag, env, config, canWrite }: { project: strin
             type="checkbox"
             checked={defaultValue}
             disabled={!canWrite}
-            onChange={(e) => setDefaultValue(e.target.checked)}
+            onChange={(e) => edit("defaultValue", e.target.checked)}
             className="h-4 w-4 accent-emerald-600"
           />
           Valor padrão verdadeiro
