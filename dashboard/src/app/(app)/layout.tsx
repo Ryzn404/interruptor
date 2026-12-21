@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useMe, useProjects } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
+import { ErrorNote } from "@/components/ui/Notice";
 
 const SECTIONS = [
   { slug: "flags", label: "Flags" },
@@ -21,8 +23,17 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const project = params.project ?? projects?.[0]?.key;
   const section = pathname.split("/")[3] ?? "flags";
 
+  const [logoutError, setLogoutError] = useState(false);
+
   async function logout() {
-    await fetch("/api/session", { method: "DELETE" });
+    setLogoutError(false);
+    try {
+      const response = await fetch("/api/session", { method: "DELETE" });
+      if (!response.ok) throw new Error("logout");
+    } catch {
+      setLogoutError(true);
+      return;
+    }
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- recarga completa limpa o cache do SWR
     window.location.assign("/login");
   }
@@ -81,6 +92,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             Sair
           </Button>
         </div>
+        {logoutError && (
+          <div className="px-5 pb-3">
+            <ErrorNote>Não foi possível sair. Verifique a conexão e tente de novo.</ErrorNote>
+          </div>
+        )}
       </aside>
       <main className="min-w-0 flex-1 p-4 md:p-8">{children}</main>
     </div>

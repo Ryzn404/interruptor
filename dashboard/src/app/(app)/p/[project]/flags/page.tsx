@@ -13,7 +13,7 @@ import { ErrorNote, Loading } from "@/components/ui/Notice";
 
 export default function FlagsPage() {
   const { project } = useParams<{ project: string }>();
-  const { data: projects } = useProjects();
+  const { data: projects, error: projectsError } = useProjects();
   const { data: flags, error } = useFlags(project);
   const canWrite = useCanWrite();
   const [envChoice, setEnvChoice] = useState<string | null>(null);
@@ -43,8 +43,9 @@ export default function FlagsPage() {
         <input id="busca" type="search" placeholder="Buscar por nome ou chave" value={query} onChange={(e) => setQuery(e.target.value)} className={inputClass} />
       </div>
 
+      {projectsError && <ErrorNote>Não foi possível carregar os projetos.</ErrorNote>}
       {error && <ErrorNote>Não foi possível carregar as flags.</ErrorNote>}
-      {!flags && !error && <Loading />}
+      {((!flags && !error) || (!projects && !projectsError)) && <Loading />}
       {flags && visible.length === 0 && (
         <p className="rounded-lg border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-600">
           {flags.length === 0 ? "Nenhuma flag neste projeto ainda." : "Nenhuma flag encontrada para essa busca."}
@@ -74,7 +75,7 @@ export default function FlagsPage() {
                     </p>
                   )}
                 </div>
-                {config && <FlagToggle project={project} flag={flag} env={env} canWrite={canWrite} />}
+                {config && <FlagToggle key={env} project={project} flag={flag} env={env} canWrite={canWrite} />}
               </li>
             );
           })}

@@ -27,6 +27,13 @@ describe("StorePreview", () => {
     expect(screen.getAllByRole("button", { name: "Adicionar ao carrinho" }).length).toBeGreaterThan(0);
   });
 
+  it("formata os preços a partir de centavos inteiros", () => {
+    renderStore();
+    expect(screen.getByText(/59,90/)).toBeTruthy();
+    expect(screen.getByText(/289,90/)).toBeTruthy();
+    expect(screen.getByText(/179,00/)).toBeTruthy();
+  });
+
   it("mostra a faixa e o botão novo quando as flags estão ligadas, e reage à mudança", () => {
     const publish = renderStore();
     act(() =>

@@ -14,9 +14,9 @@ describe("FlagTable", () => {
   it("traduz os motivos e mostra o bucket do rollout", () => {
     const userKey = "usuario-37";
     const bucket = bucketOf("a-rollout", userKey);
-    // Um rollout que deixa o usuário dentro e outro que o deixa fora.
     const inside = Math.min(100, bucket + 1);
-    const outside = bucket; // bucket < pct é falso quando pct == bucket
+    // Fronteira: o limite é o próprio bucket do usuário nessa flag, que fica de fora (bucket < limite).
+    const outside = bucketOf("b-fora", userKey);
     const rs = ruleset(3, [
       flag("a-rollout", { rolloutPercentage: inside }),
       flag("b-fora", { rolloutPercentage: outside }),
@@ -27,8 +27,9 @@ describe("FlagTable", () => {
     render(<FlagTable client={client} ruleset={rs} context={{ userKey, country: "BR" }} />);
 
     expect(within(rowOf("a-rollout")).getByText("Dentro do rollout")).toBeTruthy();
-    expect(within(rowOf("a-rollout")).getByText(`bucket ${bucket} de 100, liberado até ${inside}`)).toBeTruthy();
+    expect(within(rowOf("a-rollout")).getByText(`bucket ${bucket} de 100, liberado abaixo de ${inside}`)).toBeTruthy();
     expect(within(rowOf("b-fora")).getByText("Fora do rollout")).toBeTruthy();
+    expect(within(rowOf("b-fora")).getByText(`bucket ${outside} de 100, liberado abaixo de ${outside}`)).toBeTruthy();
     // Valor "Desligada" e motivo "Desligada" aparecem na mesma linha.
     expect(within(rowOf("c-desligada")).getAllByText("Desligada")).toHaveLength(2);
     expect(within(rowOf("d-regra")).getByText("Regra não bateu")).toBeTruthy();

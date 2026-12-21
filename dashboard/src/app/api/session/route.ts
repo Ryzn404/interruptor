@@ -3,10 +3,17 @@ import { NextResponse } from "next/server";
 import { API_URL, TOKEN_COOKIE } from "@/lib/server";
 
 export async function POST(request: Request) {
+  // Formulário de outro site só consegue enviar text/plain, multipart ou urlencoded.
+  if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) {
+    return NextResponse.json({ detail: "Use Content-Type: application/json." }, { status: 415 });
+  }
   let credentials: { username?: string; password?: string };
   try {
     credentials = await request.json();
   } catch {
+    return NextResponse.json({ detail: "Corpo inválido." }, { status: 400 });
+  }
+  if (!credentials || typeof credentials !== "object") {
     return NextResponse.json({ detail: "Corpo inválido." }, { status: 400 });
   }
 

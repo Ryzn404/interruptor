@@ -5,7 +5,7 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => ({ value: "token-do-admin" }) }),
 }));
 
-const { GET } = await import("./route");
+const { GET, PATCH } = await import("./route");
 
 function call(...segments: string[]) {
   return GET(new Request(`http://painel.local/api/backend/${segments.join("/")}`), {
@@ -42,5 +42,51 @@ describe("proxy /api/backend", () => {
 
     expect(response.status).toBe(404);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("repassa o corpo e o content-type do PATCH", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ ok: true }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await PATCH(
+      new Request("http://painel.local/api/backend/admin/projects/loja/flags/a/environments/production", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ enabled: true }),
+      }),
+      { params: Promise.resolve({ path: ["admin", "projects", "loja", "flags", "a", "environments", "production"] }) },
+    );
+
+    expect(response.status).toBe(200);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://localhost:8080/api/admin/projects/loja/flags/a/environments/production");
+    expect(init.method).toBe("PATCH");
+    expect(init.body).toBe('{"enabled":true}');
+    expect((init.headers as Record<string, string>)["Content-Type"]).toBe("application/json");
+  });
+
+  it("apaga o cookie quando a API responde 401", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ detail: "Token inválido." }), { status: 401, headers: { "content-type": "application/problem+json" } }),
+      ),
+    );
+
+    const response = await call("auth", "me");
+
+    expect(response.status).toBe(401);
+    const setCookie = response.headers.get("set-cookie") ?? "";
+    expect(setCookie).toContain("interruptor_token=;");
+    expect(setCookie).toMatch(/Max-Age=0|Expires=Thu, 01 Jan 1970/i);
+  });
+
+  it("vira 502 quando a API não responde", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed")));
+
+    const response = await call("admin", "projects");
+
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ detail: "Não foi possível falar com o servidor." });
   });
 });
