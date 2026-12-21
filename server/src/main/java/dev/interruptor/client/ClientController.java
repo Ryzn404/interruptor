@@ -1,5 +1,6 @@
 package dev.interruptor.client;
 
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.ResponseEntity;
@@ -46,7 +47,9 @@ public class ClientController {
 
     /** {@code event: version} ao conectar e a cada mudança; o SDK busca o ruleset quando a versão sobe. */
     @GetMapping("/stream")
-    public SseEmitter stream(@AuthenticationPrincipal SdkPrincipal sdk) {
+    public SseEmitter stream(@AuthenticationPrincipal SdkPrincipal sdk, HttpServletResponse response) {
+        // Pede a proxies como o nginx que não segurem os eventos em buffer.
+        response.setHeader("X-Accel-Buffering", "no");
         return streams.open(sdk.environmentId());
     }
 }

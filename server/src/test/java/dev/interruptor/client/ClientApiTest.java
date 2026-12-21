@@ -141,6 +141,7 @@ class ClientApiTest extends ApiTestSupport {
                 .andExpect(request().asyncStarted())
                 .andReturn();
         assertThat(stream.getResponse().getContentType()).startsWith(MediaType.TEXT_EVENT_STREAM_VALUE);
+        assertThat(stream.getResponse().getHeader("X-Accel-Buffering")).isEqualTo("no");
         assertThat(stream.getResponse().getContentAsString())
                 .contains("event:version").contains("{\"version\":" + version + "}");
 
