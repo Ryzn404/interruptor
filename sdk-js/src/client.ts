@@ -1,6 +1,6 @@
 import { evaluate as evaluateFlag } from './evaluate';
 import { readSseStream } from './sse';
-import type { EvaluationContext, EvaluationResult, Ruleset } from './types';
+import type { EvaluationContext, EvaluationResult, FlagConfig, Ruleset } from './types';
 
 export interface ClientOptions {
   /** Chave de SDK do ambiente, criada no painel. */
@@ -303,6 +303,11 @@ export function createClient(options: ClientOptions): InterruptorClient {
     if (!isReady) readiness.reject(reason);
   }
 
+  /** Só as flags do ruleset: `flags['constructor']` acharia uma propriedade herdada do JavaScript. */
+  function findFlag(current: Ruleset, key: string): FlagConfig | undefined {
+    return Object.prototype.hasOwnProperty.call(current.flags, key) ? current.flags[key] : undefined;
+  }
+
   void (async () => {
     await sync();
     if (!closed && streaming) void stream();
@@ -311,10 +316,10 @@ export function createClient(options: ClientOptions): InterruptorClient {
   return {
     ready: () => readiness.promise,
     isEnabled: (flagKey, context = {}, fallback = false) =>
-      ruleset ? evaluateFlag(ruleset.flags[flagKey], context, fallback).value : fallback,
+      ruleset ? evaluateFlag(findFlag(ruleset, flagKey), context, fallback).value : fallback,
     evaluate: (flagKey, context = {}, fallback = false) =>
       ruleset
-        ? evaluateFlag(ruleset.flags[flagKey], context, fallback)
+        ? evaluateFlag(findFlag(ruleset, flagKey), context, fallback)
         : { value: fallback, reason: 'CLIENT_NOT_READY' },
     on(event: 'change' | 'error', listener: ((keys: string[]) => void) | ((error: Error) => void)) {
       const set = (event === 'change' ? changeListeners : errorListeners) as Set<typeof listener>;
