@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { API_URL, TOKEN_COOKIE } from "@/lib/server";
+import { API_TIMEOUT_MS, API_URL, TOKEN_COOKIE } from "@/lib/server";
 
 export async function POST(request: Request) {
   // Formulário de outro site só consegue enviar text/plain, multipart ou urlencoded.
@@ -24,13 +24,17 @@ export async function POST(request: Request) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username: credentials.username, password: credentials.password }),
       cache: "no-store",
+      signal: AbortSignal.timeout(API_TIMEOUT_MS),
     });
   } catch {
     return NextResponse.json({ detail: "Não foi possível falar com o servidor." }, { status: 502 });
   }
 
+  if (upstream.status === 400 || upstream.status === 401) {
+    return NextResponse.json({ detail: "Usuário ou senha inválidos." }, { status: upstream.status });
+  }
   if (!upstream.ok) {
-    return NextResponse.json({ detail: "Usuário ou senha inválidos." }, { status: upstream.status === 401 ? 401 : upstream.status });
+    return NextResponse.json({ detail: "O servidor não conseguiu fazer o login agora. Tente de novo em instantes." }, { status: 502 });
   }
 
   const { token, expiresAt, user } = (await upstream.json()) as { token: string; expiresAt: string; user: unknown };
