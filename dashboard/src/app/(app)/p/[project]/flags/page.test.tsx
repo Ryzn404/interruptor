@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Flag } from "@/lib/types";
 import FlagsPage from "./page";
 
-vi.mock("next/navigation", () => ({ useParams: () => ({ project: "loja" }) }));
+vi.mock("next/navigation", async () => ({ ...(await import("@/test/navigation")), useParams: () => ({ project: "loja" }) }));
 
 const cfg = { enabled: false, defaultValue: false, rolloutPercentage: 100, rules: [], updatedAt: "2026-01-01T00:00:00Z" };
 const flag: Flag = {
@@ -27,12 +27,19 @@ const project = {
 const json = (status: number, body: unknown, type = "application/json") =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": type } });
 
-function backend(opts: { role?: "ADMIN" | "VIEWER"; projectsFail?: boolean; patch?: () => Promise<Response> } = {}) {
+interface Options {
+  role?: "ADMIN" | "VIEWER";
+  projectsFail?: boolean;
+  patch?: () => Promise<Response>;
+  environments?: { key: string; name: string }[];
+}
+
+function backend(opts: Options = {}) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     if (init?.method === "PATCH") return opts.patch?.() ?? new Promise<Response>(() => undefined);
     if (url.endsWith("auth/me")) return Promise.resolve(json(200, { username: "u", role: opts.role ?? "ADMIN" }));
-    if (url.endsWith("admin/projects")) return Promise.resolve(opts.projectsFail ? json(500, { detail: "boom" }) : json(200, [project]));
-    return Promise.resolve(json(200, [flag]));
+    if (url.endsWith("admin/projects")) return Promise.resolve(opts.projectsFail ? json(500, { detail: "boom" }) : json(200, [{ ...project, environments: opts.environments ?? project.environments }]));
+    return Promise.resolve(json(200, [flag, { ...flag, key: "promo", name: "Promoção de Verão" }]));
   });
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
@@ -51,6 +58,7 @@ const mount = () =>
 
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, "", "/");
   vi.unstubAllGlobals();
 });
 
@@ -88,6 +96,29 @@ describe("FlagsPage", () => {
     backend({ projectsFail: true });
     mount();
     expect((await screen.findByRole("alert")).textContent).toBe("Não foi possível carregar os projetos.");
+  });
+
+  it("leva o ambiente escolhido para a página da flag", async () => {
+    backend();
+    mount();
+    await userEvent.click(await screen.findByRole("button", { name: "Staging" }));
+    expect(window.location.search).toBe("?env=staging");
+    expect(screen.getByRole("link", { name: "Flag A" }).getAttribute("href")).toBe("/p/loja/flags/a?env=staging");
+    expect(screen.getByRole("switch", { name: "Flag A em Staging" })).toBeTruthy();
+  });
+
+  it("a busca ignora acentos e maiúsculas", async () => {
+    backend();
+    mount();
+    await screen.findByRole("link", { name: "Flag A" });
+    await userEvent.type(screen.getByLabelText("Buscar flags"), "PROMOCAO de verao");
+    expect(screen.getAllByRole("link").map((l) => l.textContent)).toEqual(["Promoção de Verão"]);
+  });
+
+  it("projeto sem ambientes explica por que não há flags na tela", async () => {
+    backend({ environments: [] });
+    mount();
+    expect(await screen.findByText(/Este projeto não tem ambientes/)).toBeTruthy();
   });
 
   it("mostra carregando enquanto os projetos não chegam", async () => {

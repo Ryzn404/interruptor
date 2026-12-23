@@ -4,9 +4,11 @@ import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import AppLayout from "./layout";
 
-vi.mock("next/navigation", () => ({
-  useParams: () => ({ project: "loja" }),
-  usePathname: () => "/p/loja/flags",
+const project = vi.hoisted(() => ({ key: "loja" }));
+vi.mock("next/navigation", async () => ({
+  ...(await import("@/test/navigation")),
+  useParams: () => ({ project: project.key }),
+  usePathname: () => `/p/${project.key}/flags`,
   useRouter: () => ({ push: vi.fn() }),
 }));
 
@@ -16,8 +18,9 @@ let logout: Mock<() => Promise<Response>>;
 
 beforeEach(() => {
   assign.mockClear();
+  project.key = "loja";
   logout = vi.fn<() => Promise<Response>>();
-  vi.stubGlobal("location", { assign });
+  vi.stubGlobal("location", { assign, search: "?env=staging" });
   vi.stubGlobal(
     "fetch",
     vi.fn((url: string, init?: RequestInit) => {
@@ -53,5 +56,19 @@ describe("AppLayout", () => {
     await userEvent.click(screen.getByRole("button", { name: "Sair" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Não foi possível sair. Verifique a conexão e tente de novo.");
     expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("os links do menu levam o ambiente escolhido", async () => {
+    renderLayout();
+    expect((await screen.findByRole("link", { name: "Playground" })).getAttribute("href")).toBe("/p/loja/playground?env=staging");
+  });
+
+  it("projeto que não existe avisa e deixa escolher outro", async () => {
+    project.key = "nao-existe";
+    renderLayout();
+    expect(await screen.findByText(/Projeto não encontrado/)).toBeTruthy();
+    expect(screen.queryByText("conteúdo")).toBeNull();
+    expect((screen.getByLabelText("Projeto") as HTMLSelectElement).value).toBe("");
+    expect(screen.queryByRole("link", { name: "Playground" })).toBeNull();
   });
 });

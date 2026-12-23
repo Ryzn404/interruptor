@@ -3,9 +3,9 @@
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { useSWRConfig } from "swr";
-import { rotateSdkKey, useEnvironments, useFlags, useProjects } from "@/lib/api";
+import { rotateSdkKey, useEnvironments, useFlags } from "@/lib/api";
 import { errorMessage } from "@/lib/flag-mutations";
-import { useCanWrite } from "@/lib/hooks";
+import { useCanWrite, useEnvChoice } from "@/lib/hooks";
 import { maskKey } from "@/lib/snippet";
 import { SnippetBlock } from "@/components/sdk-keys/SnippetBlock";
 import type { Environment } from "@/lib/types";
@@ -13,18 +13,14 @@ import { Button, inputClass } from "@/components/ui/Button";
 import { CopyButton } from "@/components/ui/CopyButton";
 import { Dialog } from "@/components/ui/Dialog";
 import { EnvTabs } from "@/components/ui/EnvTabs";
-import { ErrorNote, Loading } from "@/components/ui/Notice";
+import { ErrorNote, Loading, NoEnvironments } from "@/components/ui/Notice";
 
 const BASE_URL = process.env.NEXT_PUBLIC_INTERRUPTOR_API_URL ?? "http://localhost:8080";
 
 export default function SdkKeysPage() {
   const { project } = useParams<{ project: string }>();
-  const { data: projects } = useProjects();
   const { data: environments, error } = useEnvironments(project);
-  const [envChoice, setEnvChoice] = useState<string | null>(null);
-
-  const summaries = projects?.find((p) => p.key === project)?.environments ?? environments ?? [];
-  const env = environments?.find((e) => e.key === (envChoice ?? summaries[0]?.key));
+  const { env, choose } = useEnvChoice(environments ?? []);
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
@@ -33,10 +29,11 @@ export default function SdkKeysPage() {
       {!environments && !error && <Loading />}
       {environments && env && (
         <>
-          <EnvTabs environments={environments} value={env.key} onChange={setEnvChoice} />
+          <EnvTabs environments={environments} value={env.key} onChange={choose} />
           <KeyPanel key={env.key} project={project} env={env} />
         </>
       )}
+      {environments && !env && <NoEnvironments />}
     </div>
   );
 }
@@ -47,13 +44,21 @@ function KeyPanel({ project, env }: { project: string; env: Environment }) {
   const { data: flags } = useFlags(project);
   const [visible, setVisible] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [rotating, setRotating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [kind, setKind] = useState<"node" | "react">("node");
   const [flagKey, setFlagKey] = useState("");
 
   const selectedFlag = flagKey || flags?.[0]?.key || "minha-flag";
 
+  function askRotate() {
+    setError(null);
+    setConfirm(true);
+  }
+
   async function rotate() {
+    if (rotating) return;
+    setRotating(true);
     setError(null);
     try {
       await rotateSdkKey(project, env.key);
@@ -61,6 +66,8 @@ function KeyPanel({ project, env }: { project: string; env: Environment }) {
       setConfirm(false);
     } catch (e) {
       setError(errorMessage(e));
+    } finally {
+      setRotating(false);
     }
   }
 
@@ -76,7 +83,7 @@ function KeyPanel({ project, env }: { project: string; env: Environment }) {
             {visible ? "Ocultar" : "Mostrar"}
           </Button>
           <CopyButton text={env.sdkKey} label="Copiar chave" />
-          <Button variant="danger" disabled={!canWrite} onClick={() => setConfirm(true)}>
+          <Button variant="danger" disabled={!canWrite} onClick={askRotate}>
             Girar chave
           </Button>
         </div>
@@ -133,7 +140,7 @@ function KeyPanel({ project, env }: { project: string; env: Environment }) {
         )}
         <div className="mt-5 flex justify-end gap-2">
           <Button onClick={() => setConfirm(false)}>Cancelar</Button>
-          <Button variant="danger" onClick={rotate}>
+          <Button variant="danger" onClick={rotate} disabled={rotating}>
             Girar chave
           </Button>
         </div>

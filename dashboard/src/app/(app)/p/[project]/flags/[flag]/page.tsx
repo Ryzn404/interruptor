@@ -6,16 +6,16 @@ import { useState } from "react";
 import { useSWRConfig } from "swr";
 import { deleteFlag, flagsKey, useFlags, useProjects } from "@/lib/api";
 import { errorMessage, updateFlagConfig } from "@/lib/flag-mutations";
-import { useCanWrite } from "@/lib/hooks";
+import { useCanWrite, useEnvChoice } from "@/lib/hooks";
 import { validateRules } from "@/lib/rules";
-import type { Flag, FlagConfig, FlagConfigPatch } from "@/lib/types";
+import type { EnvironmentSummary, Flag, FlagConfig, FlagConfigPatch } from "@/lib/types";
 import { FlagToggle } from "@/components/flags/FlagToggle";
 import { RolloutSlider } from "@/components/flags/RolloutSlider";
 import { RulesEditor } from "@/components/flags/RulesEditor";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { EnvTabs } from "@/components/ui/EnvTabs";
-import { ErrorNote, Loading } from "@/components/ui/Notice";
+import { ErrorNote, Loading, NoEnvironments, WarningNote } from "@/components/ui/Notice";
 
 export default function FlagPage() {
   const { project, flag: flagKey } = useParams<{ project: string; flag: string }>();
@@ -24,34 +24,43 @@ export default function FlagPage() {
   const { data: projects, error: projectsError } = useProjects();
   const { data: flags, error } = useFlags(project);
   const canWrite = useCanWrite();
-  const [envChoice, setEnvChoice] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const environments = projects?.find((p) => p.key === project)?.environments ?? [];
-  const env = envChoice ?? environments[0]?.key;
+  const { env, query, choose } = useEnvChoice(environments);
   const flag = flags?.find((f) => f.key === flagKey);
-  const config = env ? flag?.environments[env] : undefined;
+  const config = env ? flag?.environments[env.key] : undefined;
+
+  function askDelete() {
+    setDeleteError(null);
+    setConfirmDelete(true);
+  }
 
   async function remove() {
+    if (deleting) return;
+    setDeleting(true);
     setDeleteError(null);
     try {
       await deleteFlag(project, flagKey);
       await mutate(flagsKey(project));
-      router.push(`/p/${project}/flags`);
+      router.push(`/p/${project}/flags${query}`);
     } catch (e) {
       setDeleteError(errorMessage(e));
+      setDeleting(false);
     }
   }
 
-  if (error) return <ErrorNote>Não foi possível carregar a flag.</ErrorNote>;
-  if (projectsError) return <ErrorNote>Não foi possível carregar os projetos.</ErrorNote>;
-  if (!flags || !projects) return <Loading />;
+  // Com dados na tela, uma falha passageira só vira aviso: trocar a página apagaria a edição em andamento.
+  if (error && !flags) return <ErrorNote>Não foi possível carregar a flag.</ErrorNote>;
+  if (projectsError && !projects) return <ErrorNote>Não foi possível carregar os projetos.</ErrorNote>;
+  if (!flags || !projects || (!flag && deleting)) return <Loading />;
   if (!flag) {
     return (
       <div className="space-y-3">
         <p className="text-sm text-slate-700">Flag não encontrada.</p>
-        <Link href={`/p/${project}/flags`} className="text-sm font-medium text-emerald-800 underline">
+        <Link href={`/p/${project}/flags${query}`} className="text-sm font-medium text-emerald-800 underline">
           Voltar para as flags
         </Link>
       </div>
@@ -61,26 +70,27 @@ export default function FlagPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
-        <Link href={`/p/${project}/flags`} className="text-sm text-slate-600 hover:underline">
+        <Link href={`/p/${project}/flags${query}`} className="text-sm text-slate-600 hover:underline">
           ← Flags
         </Link>
         <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
+          <div className="min-w-0 wrap-anywhere">
             <h1 className="text-2xl font-semibold">{flag.name}</h1>
             <p className="font-mono text-sm text-slate-600">{flag.key}</p>
             {flag.description && <p className="mt-2 text-sm text-slate-700">{flag.description}</p>}
           </div>
-          <Button variant="danger" disabled={!canWrite} onClick={() => setConfirmDelete(true)}>
+          <Button variant="danger" disabled={!canWrite} onClick={askDelete}>
             Apagar flag
           </Button>
         </div>
       </div>
 
-      {environments.length > 0 && env && <EnvTabs environments={environments} value={env} onChange={setEnvChoice} />}
+      {(error || projectsError) && <ErrorNote>Não foi possível atualizar. Os dados abaixo podem estar velhos.</ErrorNote>}
+      {env ? <EnvTabs environments={environments} value={env.key} onChange={choose} /> : <NoEnvironments />}
 
       {env && config && (
         <ConfigEditor
-          key={env}
+          key={env.key}
           project={project}
           flag={flag}
           env={env}
@@ -100,7 +110,7 @@ export default function FlagPage() {
         )}
         <div className="mt-5 flex justify-end gap-2">
           <Button onClick={() => setConfirmDelete(false)}>Cancelar</Button>
-          <Button variant="danger" onClick={remove}>
+          <Button variant="danger" onClick={remove} disabled={deleting}>
             Apagar
           </Button>
         </div>
@@ -111,10 +121,27 @@ export default function FlagPage() {
 
 type Draft = Pick<FlagConfigPatch, "rules" | "rolloutPercentage" | "defaultValue">;
 
-function ConfigEditor({ project, flag, env, config, canWrite }: { project: string; flag: Flag; env: string; config: FlagConfig; canWrite: boolean }) {
+const FIELDS: Record<keyof Draft, string> = {
+  rules: "As regras mudaram",
+  rolloutPercentage: "O rollout mudou",
+  defaultValue: "O valor padrão mudou",
+};
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+interface ConfigEditorProps {
+  project: string;
+  flag: Flag;
+  env: EnvironmentSummary;
+  config: FlagConfig;
+  canWrite: boolean;
+}
+
+function ConfigEditor({ project, flag, env, config, canWrite }: ConfigEditorProps) {
   const { mutate } = useSWRConfig();
   // Só guardamos o que o usuário mexeu; o resto acompanha o servidor.
   const [draft, setDraft] = useState<Draft>({});
+  // Como o servidor estava quando a edição começou, para perceber a mudança de outra pessoa.
+  const [base, setBase] = useState(config);
   const rules = draft.rules ?? config.rules;
   const rollout = draft.rolloutPercentage ?? config.rolloutPercentage;
   const defaultValue = draft.defaultValue ?? config.defaultValue;
@@ -127,12 +154,15 @@ function ConfigEditor({ project, flag, env, config, canWrite }: { project: strin
   const [busy, setBusy] = useState(false);
 
   const validation = validateRules(rules);
-  const dirty = Object.keys(draft).length > 0;
+  const edited = Object.keys(draft) as (keyof Draft)[];
+  const dirty = edited.length > 0;
+  const overtaken = busy ? undefined : edited.find((field) => !same(base[field], config[field]));
 
   function edit<K extends keyof Draft>(field: K, value: NonNullable<Draft[K]>) {
+    if (draft[field] === undefined) setBase((b) => ({ ...b, [field]: config[field] }));
     setDraft((d) => {
       const next = { ...d };
-      if (JSON.stringify(value) === JSON.stringify(config[field])) delete next[field];
+      if (same(value, config[field])) delete next[field];
       else next[field] = value;
       return next;
     });
@@ -143,8 +173,10 @@ function ConfigEditor({ project, flag, env, config, canWrite }: { project: strin
     setError(null);
     setSaved(false);
     try {
-      await updateFlagConfig(mutate, project, flag.key, env, draft);
-      setDraft({});
+      await updateFlagConfig(mutate, project, flag.key, env.key, draft);
+      // O que mudou enquanto salvava continua no rascunho.
+      setDraft((d) => Object.fromEntries(Object.entries(d).filter(([field, value]) => !same(value, draft[field as keyof Draft]))));
+      setBase((b) => ({ ...b, ...draft }));
       setSaved(true);
     } catch (e) {
       setError(errorMessage(e));
@@ -192,6 +224,14 @@ function ConfigEditor({ project, flag, env, config, canWrite }: { project: strin
 
       {error && <ErrorNote>{error}</ErrorNote>}
       {validation && dirty && <ErrorNote>{validation}</ErrorNote>}
+      {overtaken && (
+        <WarningNote>
+          {FIELDS[overtaken]} enquanto você editava. Salvar substitui a versão da outra pessoa.
+          <Button className="mt-2" onClick={() => setDraft({})}>
+            Descartar minha edição
+          </Button>
+        </WarningNote>
+      )}
       <div className="flex items-center gap-3">
         <Button variant="primary" disabled={!canWrite || busy || !dirty || validation !== null} onClick={save}>
           {busy ? "Salvando…" : "Salvar"}

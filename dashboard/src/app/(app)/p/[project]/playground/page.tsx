@@ -9,9 +9,10 @@ import { ContextPanel, type PlaygroundContext } from "@/components/playground/Co
 import { EventLog, type LogEntry } from "@/components/playground/EventLog";
 import { FlagTable } from "@/components/playground/FlagTable";
 import { StorePreview } from "@/components/playground/StorePreview";
-import { ErrorNote, Loading } from "@/components/ui/Notice";
+import { ErrorNote, Loading, NoEnvironments } from "@/components/ui/Notice";
 import { useEnvironments } from "@/lib/api";
-import { describeChange } from "@/lib/playground";
+import { useEnvChoice } from "@/lib/hooks";
+import { describeChange, describeError } from "@/lib/playground";
 
 const BASE_URL = process.env.NEXT_PUBLIC_INTERRUPTOR_API_URL ?? "http://localhost:8080";
 const MAX_EVENTS = 20;
@@ -20,22 +21,14 @@ const timeNow = () => new Date().toLocaleTimeString("pt-BR");
 
 export default function PlaygroundPage() {
   const { project } = useParams<{ project: string }>();
-  const { data: environments, error } = useEnvironments(project);
-  const [envChoice, setEnvChoice] = useState<string | null>(null);
+  const { data: environments, error, mutate: refreshKeys } = useEnvironments(project);
+  const { env, choose } = useEnvChoice(environments ?? [], "production");
   const [user, setUser] = useState<PlaygroundContext>({ userKey: "usuario-42", country: "BR", plan: "free" });
   const [client, setClient] = useState<InterruptorClient | null>(null);
   const [ruleset, setRuleset] = useState<Ruleset | undefined>();
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const nextId = useRef(0);
 
-  const env = useMemo(() => {
-    if (!environments?.length) return undefined;
-    return (
-      environments.find((e) => e.key === envChoice) ??
-      environments.find((e) => e.key === "production") ??
-      environments[environments.length - 1]
-    );
-  }, [environments, envChoice]);
   const envKey = env?.key;
   const envName = env?.name;
   const sdkKey = env?.sdkKey;
@@ -54,7 +47,10 @@ export default function PlaygroundPage() {
       log(describeChange(current.version, keys, first, Object.keys(current.flags).length));
       first = false;
     });
-    const offError = next.on("error", (e) => log(`Erro: ${e.message}`, "error"));
+    const offError = next.on("error", (e) => {
+      log(describeError(e), "error");
+      if ("status" in e && e.status === 401) void refreshKeys();
+    });
     // Expor o cliente recém-criado (recurso externo) ao resto da página.
     setClient(next);
     log(`Conectando ao ambiente ${envName}`);
@@ -79,9 +75,10 @@ export default function PlaygroundPage() {
       {error && <ErrorNote>Não foi possível carregar os ambientes.</ErrorNote>}
       {!environments && !error && <Loading />}
       {environments && envKey && (
-        <ContextPanel environments={environments} env={envKey} onEnvChange={setEnvChoice} value={user} onChange={setUser} />
+        <ContextPanel environments={environments} env={envKey} onEnvChange={choose} value={user} onChange={setUser} />
       )}
-      {client && (
+      {environments && !envKey && <NoEnvironments />}
+      {envKey && client && (
         <InterruptorProvider client={client}>
           <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
             <StorePreview context={context} />
