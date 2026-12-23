@@ -147,6 +147,7 @@ What happens underneath, in `sdk-js/src/client.ts`:
 - The SDK fetches the ruleset and evaluates flags locally, with no network call per check.
 - The SSE stream uses `fetch`, not `EventSource`, so it can send the `X-SDK-Key` header.
 - If the stream drops, polling every 30 s with ETag takes over, and the SDK reconnects with a 1 s to 30 s backoff, with jitter so clients do not all return at once. 50 s without a single byte also counts as a drop (the server sends a ping every 20 s).
+- In the browser, a hidden tab lets go of the stream and stays on polling; it reconnects at once when it comes back. Over HTTP/1.1 a browser opens only 6 connections per host, so without this the seventh tab would get no flags.
 - A failed ruleset request is retried with backoff, even while the stream is connected.
 - 401 and 403 (invalid or rotated key) reach the `error` listener, reject `ready()` and stop the client.
 - `close()` ends the stream and all timers.
