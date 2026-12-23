@@ -9,7 +9,7 @@ import { FlagToggle } from "@/components/flags/FlagToggle";
 import { NewFlagDialog } from "@/components/flags/NewFlagDialog";
 import { Button, inputClass } from "@/components/ui/Button";
 import { EnvTabs } from "@/components/ui/EnvTabs";
-import { ErrorNote, Loading, NoEnvironments } from "@/components/ui/Notice";
+import { ErrorNote, Loading, NoEnvironments, StaleNote } from "@/components/ui/Notice";
 
 /** "Promoção" e "promocao" são a mesma busca. */
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -48,7 +48,7 @@ export default function FlagsPage() {
 
       {projectsError && !projects && <ErrorNote>Não foi possível carregar os projetos.</ErrorNote>}
       {error && !flags && <ErrorNote>Não foi possível carregar as flags.</ErrorNote>}
-      {(error || projectsError) && flags && projects && <ErrorNote>Não foi possível atualizar. Os dados abaixo podem estar velhos.</ErrorNote>}
+      {(error || projectsError) && flags && projects && <StaleNote />}
       {((!flags && !error) || (!projects && !projectsError)) && <Loading />}
       {flags && visible.length === 0 && (
         <p className="rounded-lg border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-600">

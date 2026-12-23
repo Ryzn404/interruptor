@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -20,7 +20,7 @@ const event = (id: number, flagKey: string) => ({
 const flagStub = (key: string) => ({ key, name: `Flag ${key}`, description: "", createdAt: "2026-01-01T00:00:00Z", environments: {} });
 
 /** Duas por página, do mais novo para o mais antigo, como o servidor; o filtro por flag tem um evento só. */
-function backend(events = [event(3, "f3"), event(2, "f2"), event(1, "f1")], fail: { more?: boolean } = {}) {
+function backend(events = [event(3, "f3"), event(2, "f2"), event(1, "f1")], fail: { more?: boolean } = {}, flags = [flagStub("x")]) {
   const fetchMock = vi.fn((url: string) => {
     const parsed = new URL(url, "http://painel.local");
     if (parsed.pathname.endsWith("/audit")) {
@@ -30,7 +30,7 @@ function backend(events = [event(3, "f3"), event(2, "f2"), event(1, "f1")], fail
       const older = events.filter((e) => e.id < before);
       return Promise.resolve(json({ items: older.slice(0, 2), hasMore: older.length > 2 }));
     }
-    if (parsed.pathname.endsWith("/flags")) return Promise.resolve(json([flagStub("x")]));
+    if (parsed.pathname.endsWith("/flags")) return Promise.resolve(json(flags));
     return Promise.resolve(json([]));
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -110,6 +110,27 @@ describe("página de auditoria", () => {
     expect(screen.queryByRole("button", { name: "Carregar mais" })).toBeNull();
     expect(urls(fetchMock).some((u) => u.includes("flagKey=x"))).toBe(true);
     expect(urls(fetchMock).some((u) => u.includes("flagKey=x") && u.includes("before="))).toBe(false);
+  });
+
+  it("se a flag do filtro é apagada em outra tela, o seletor continua dizendo o que a lista mostra", async () => {
+    const flags = [flagStub("x")];
+    backend(undefined, undefined, flags);
+    await mount();
+    const filter = screen.getByLabelText<HTMLSelectElement>("Filtrar por flag");
+    await userEvent.selectOptions(filter, "x");
+    await screen.findByText(/criou a flag x/);
+    flags.length = 0;
+    act(() => void window.dispatchEvent(new Event("online")));
+    await waitFor(() => expect(filter.selectedOptions[0].text).toBe("x (apagada)"));
+    expect([filter.value, screen.getAllByRole("listitem").length]).toEqual(["x", 1]);
+  });
+
+  it("com eventos na tela, o servidor que cai não vira um aviso de que a auditoria não carregou", async () => {
+    backend();
+    await mount();
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed")));
+    act(() => void window.dispatchEvent(new Event("online")));
+    expect((await screen.findByRole("alert")).textContent).toBe("Não foi possível atualizar. Os dados na tela podem estar velhos.");
   });
 
   it("mantém a ordem vinda do servidor", async () => {

@@ -16,7 +16,7 @@ import { RulesEditor } from "@/components/flags/RulesEditor";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { EnvTabs } from "@/components/ui/EnvTabs";
-import { ErrorNote, Loading, NoEnvironments, WarningNote } from "@/components/ui/Notice";
+import { ErrorNote, Loading, NoEnvironments, StaleNote, WarningNote } from "@/components/ui/Notice";
 
 export default function FlagPage() {
   const { project, flag: flagKey } = useParams<{ project: string; flag: string }>();
@@ -91,7 +91,7 @@ export default function FlagPage() {
         </div>
       </div>
 
-      {(error || projectsError) && <ErrorNote>Não foi possível atualizar. Os dados abaixo podem estar velhos.</ErrorNote>}
+      {(error || projectsError) && <StaleNote />}
       {env ? <EnvTabs environments={environments} value={env.key} onChange={choose} unsaved={unsaved} /> : <NoEnvironments />}
 
       {environments.map(

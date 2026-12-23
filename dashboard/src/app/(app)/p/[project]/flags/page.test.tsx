@@ -104,7 +104,7 @@ describe("FlagsPage", () => {
     await screen.findByText("Flag A");
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed")));
     act(() => void window.dispatchEvent(new Event("online")));
-    expect((await screen.findByRole("alert")).textContent).toBe("Não foi possível atualizar. Os dados abaixo podem estar velhos.");
+    expect((await screen.findByRole("alert")).textContent).toBe("Não foi possível atualizar. Os dados na tela podem estar velhos.");
     await settle();
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.getByText("Flag A")).toBeTruthy();

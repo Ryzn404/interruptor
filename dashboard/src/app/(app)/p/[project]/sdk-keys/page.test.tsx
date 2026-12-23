@@ -9,7 +9,7 @@ const env = (key: string, name: string) => ({ key, name, sdkKey: `int-${key}-012
 const both = [env("staging", "Homologação"), env("production", "Produção")];
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-function backend(server: { environments: ReturnType<typeof env>[]; rotations?: number; rotateFails?: boolean; rotateGate?: Promise<void> }) {
+function backend(server: { environments: ReturnType<typeof env>[]; rotations?: number; rotateFails?: boolean; rotateGate?: Promise<void>; flags?: { key: string }[] }) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -21,7 +21,7 @@ function backend(server: { environments: ReturnType<typeof env>[]; rotations?: n
       if (url.endsWith("auth/me")) return json(200, { username: "admin", role: "ADMIN" });
       if (url.endsWith("admin/projects")) return json(200, [{ key: "loja", name: "Loja", createdAt: "", environments: both }]);
       if (url.endsWith("/environments")) return json(200, server.environments);
-      return json(200, []);
+      return json(200, server.flags ?? []);
     }),
   );
 }
@@ -96,6 +96,39 @@ describe("Chaves de SDK", () => {
     });
     await settle();
     expect(screen.getByRole("heading", { name: "Chave de SDK de Homologação" })).toBeTruthy();
+  });
+
+  it("se a flag do exemplo é apagada em outra tela, o código passa para a que o seletor mostra", async () => {
+    const server = { environments: both, flags: [{ key: "primeira" }, { key: "segunda" }] };
+    backend(server);
+    await mount();
+    const select = screen.getByLabelText<HTMLSelectElement>("Flag do exemplo");
+    const code = () => screen.getByRole("region", { name: "Código de exemplo" }).textContent;
+    fireEvent.change(select, { target: { value: "segunda" } });
+    expect(code()).toContain("'segunda'");
+    server.flags = [{ key: "primeira" }];
+    act(() => void window.dispatchEvent(new window.Event("online")));
+    await settle();
+    expect(select.value).toBe("primeira");
+    expect(code()).toContain("'primeira'");
+  });
+
+  it("com a chave na tela, o servidor que cai não vira um aviso de que ela não carregou", async () => {
+    backend({ environments: both });
+    await mount();
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed")));
+    act(() => void window.dispatchEvent(new window.Event("online")));
+    await settle();
+    expect(screen.getAllByRole("alert").map((e) => e.textContent)).toEqual(["Não foi possível atualizar. Os dados na tela podem estar velhos."]);
+    expect(screen.getByTestId("sdk-key")).toBeTruthy();
+  });
+
+  it("Mostrar vira Ocultar sem também se anunciar como pressionado", async () => {
+    backend({ environments: both });
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Mostrar" }));
+    expect(screen.getByTestId("sdk-key").textContent).toBe(both[0].sdkKey);
+    expect(screen.getByRole("button", { name: "Ocultar" }).getAttribute("aria-pressed")).toBeNull();
   });
 
   it("projeto sem ambientes avisa em vez de ficar em branco", async () => {

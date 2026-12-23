@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useAudit, useEnvironments, useFlags } from "@/lib/api";
 import { describeAuditEvent } from "@/lib/audit";
 import { Button, inputClass } from "@/components/ui/Button";
-import { ErrorNote, Loading } from "@/components/ui/Notice";
+import { ErrorNote, Loading, StaleNote } from "@/components/ui/Notice";
 
 const formatDate = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "medium" });
@@ -34,6 +34,7 @@ export default function AuditPage() {
                 {f.name}
               </option>
             ))}
+            {flagKey && flags && !flags.some((f) => f.key === flagKey) && <option value={flagKey}>{flagKey} (apagada)</option>}
           </select>
         </div>
       </div>
@@ -74,7 +75,7 @@ export default function AuditPage() {
           );
         })}
       </ol>
-      {error && <ErrorNote>Não foi possível carregar a auditoria.</ErrorNote>}
+      {error && (loaded ? <StaleNote /> : <ErrorNote>Não foi possível carregar a auditoria.</ErrorNote>)}
       {hasMore && (
         <Button onClick={loadMore} inactive={loadingMore}>
           {loadingMore ? "Carregando…" : "Carregar mais"}

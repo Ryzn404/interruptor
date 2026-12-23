@@ -9,7 +9,7 @@ import { ContextPanel, type PlaygroundContext } from "@/components/playground/Co
 import { EventLog, type LogEntry } from "@/components/playground/EventLog";
 import { FlagTable } from "@/components/playground/FlagTable";
 import { StorePreview } from "@/components/playground/StorePreview";
-import { ErrorNote, Loading, NoEnvironments } from "@/components/ui/Notice";
+import { ErrorNote, Loading, NoEnvironments, StaleNote } from "@/components/ui/Notice";
 import { useEnvironments } from "@/lib/api";
 import { useEnvChoice } from "@/lib/hooks";
 import { describeChange, describeError } from "@/lib/playground";
@@ -77,7 +77,7 @@ export default function PlaygroundPage() {
       <p className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
         Abra Flags em outra aba e mude algo: a loja muda na hora, sem recarregar.
       </p>
-      {error && <ErrorNote>Não foi possível carregar os ambientes.</ErrorNote>}
+      {error && (environments ? <StaleNote /> : <ErrorNote>Não foi possível carregar os ambientes.</ErrorNote>)}
       {!environments && !error && <Loading />}
       {environments && envKey && (
         <ContextPanel environments={environments} env={envKey} onEnvChange={choose} value={user} onChange={setUser} />

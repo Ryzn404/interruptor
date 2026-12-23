@@ -116,6 +116,13 @@ describe("Playground", () => {
     expect(created[0].close).toHaveBeenCalledTimes(1);
   });
 
+  it("com a loja na tela, o painel que cai não vira um aviso de que os ambientes não carregaram", async () => {
+    await mount();
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed")));
+    act(() => void window.dispatchEvent(new Event("online")));
+    expect((await screen.findByRole("alert")).textContent).toBe("Não foi possível atualizar. Os dados na tela podem estar velhos.");
+  });
+
   it("projeto sem ambientes avisa em vez de ficar em branco", async () => {
     await mount([]);
     expect(screen.getByText(/Este projeto não tem ambientes/)).toBeTruthy();

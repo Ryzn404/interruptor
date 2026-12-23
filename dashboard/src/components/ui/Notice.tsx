@@ -6,6 +6,11 @@ export function ErrorNote({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** A última atualização falhou, mas os dados de antes continuam na tela. */
+export function StaleNote() {
+  return <ErrorNote>Não foi possível atualizar. Os dados na tela podem estar velhos.</ErrorNote>;
+}
+
 export function Loading({ label = "Carregando…" }: { label?: string }) {
   return (
     <p role="status" className="py-8 text-center text-sm text-slate-600">
