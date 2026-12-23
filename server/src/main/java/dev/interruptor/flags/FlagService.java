@@ -68,7 +68,7 @@ public class FlagService {
     }
 
     public FlagResponse create(String projectKey, String key, String name, String description) {
-        Project project = projects.get(projectKey);
+        Project project = projects.lock(projectKey);
         if (flags.existsByProjectIdAndKey(project.getId(), key)) {
             throw new ConflictException("Já existe uma flag com a chave " + key + " neste projeto.");
         }
@@ -82,7 +82,7 @@ public class FlagService {
     }
 
     public FlagResponse describe(String projectKey, String flagKey, String name, String description) {
-        Project project = projects.get(projectKey);
+        Project project = projects.lock(projectKey);
         Flag flag = flag(project, flagKey);
         FlagSnapshot before = FlagSnapshot.of(flag);
         flag.describe(name, description == null ? "" : description);
@@ -92,7 +92,7 @@ public class FlagService {
     }
 
     public void delete(String projectKey, String flagKey) {
-        Project project = projects.get(projectKey);
+        Project project = projects.lock(projectKey);
         Flag flag = flag(project, flagKey);
         audit.record(projectKey, null, flagKey, AuditAction.FLAG_DELETED, FlagSnapshot.of(flag), null);
         flags.delete(flag);
@@ -101,7 +101,7 @@ public class FlagService {
 
     /** Altera só os campos enviados. Um PATCH que não muda nada não gera versão nem auditoria. */
     public FlagResponse patchConfig(String projectKey, String flagKey, String envKey, ConfigPatch patch) {
-        Project project = projects.get(projectKey);
+        Project project = projects.lock(projectKey);
         Flag flag = flag(project, flagKey);
         Environment environment = projects.environment(project, envKey);
         RuleValidator.validate(patch.rules(), patch.rolloutPercentage());

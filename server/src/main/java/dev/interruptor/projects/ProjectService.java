@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -55,6 +56,16 @@ public class ProjectService {
         return projects.findByKey(key).orElseThrow(() -> notFound(key));
     }
 
+    /**
+     * Toda mudança dentro de um projeto começa aqui: a próxima espera o commit desta e já parte do
+     * resultado dela. Sem isso, duas criações iguais passariam pela mesma checagem e uma flag criada
+     * junto com um ambiente ficaria sem configuração nele.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Project lock(String key) {
+        return projects.findAndLockByKey(key).orElseThrow(() -> notFound(key));
+    }
+
     private static NotFoundException notFound(String key) {
         return new NotFoundException("Projeto " + key + " não encontrado.");
     }
@@ -71,7 +82,7 @@ public class ProjectService {
     }
 
     public Project rename(String key, String name) {
-        Project project = get(key);
+        Project project = lock(key);
         NameSnapshot before = new NameSnapshot(key, project.getName());
         NameSnapshot after = new NameSnapshot(key, name);
         if (!before.equals(after)) {
@@ -83,7 +94,7 @@ public class ProjectService {
 
     /** Apaga tudo o que é do projeto, menos a auditoria, que registra também quem apagou. */
     public void delete(String key) {
-        Project project = get(key);
+        Project project = lock(key);
         audit.record(key, null, null, AuditAction.PROJECT_DELETED, new NameSnapshot(key, project.getName()), null);
         environments.findIdsByProjectId(project.getId()).forEach(this::revokeSdkAccess);
         projects.delete(project);
@@ -101,7 +112,7 @@ public class ProjectService {
     }
 
     public Environment createEnvironment(String projectKey, String key, String name) {
-        Project project = get(projectKey);
+        Project project = lock(projectKey);
         if (environments.existsByProjectIdAndKey(project.getId(), key)) {
             throw new ConflictException("Já existe um ambiente com a chave " + key + " neste projeto.");
         }
@@ -114,7 +125,7 @@ public class ProjectService {
     }
 
     public void deleteEnvironment(String projectKey, String envKey) {
-        Project project = get(projectKey);
+        Project project = lock(projectKey);
         Environment environment = environment(project, envKey);
         audit.record(projectKey, envKey, null, AuditAction.ENVIRONMENT_DELETED,
                 new NameSnapshot(envKey, environment.getName()), null);
@@ -123,7 +134,7 @@ public class ProjectService {
     }
 
     public Environment rotateSdkKey(String projectKey, String envKey) {
-        Project project = get(projectKey);
+        Project project = lock(projectKey);
         Environment environment = environment(project, envKey);
         String before = environment.getSdkKey();
         environment.replaceSdkKey(SdkKeys.generate(envKey));
