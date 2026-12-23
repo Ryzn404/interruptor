@@ -85,7 +85,7 @@ export default function PlaygroundPage() {
       {environments && !envKey && <NoEnvironments />}
       {envKey && client && (
         <InterruptorProvider client={client}>
-          <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
             <StorePreview context={context} />
             <div className="space-y-5">
               <EventLog entries={entries} />
