@@ -2,6 +2,7 @@
 
 import { useFlag } from "interruptor-sdk/react";
 import type { EvaluationContext } from "interruptor-sdk";
+import { useState } from "react";
 
 const PRODUCTS = [
   { emoji: "👕", name: "Camiseta Básica", priceCents: 5990, rating: 4.7, reviews: 128 },
@@ -17,6 +18,8 @@ export function StorePreview({ context }: { context: EvaluationContext }) {
   const freeShipping = useFlag("frete-gratis", context);
   const reviews = useFlag("avaliacoes", context);
   const oneClick = useFlag("novo-checkout", context);
+  const [cart, setCart] = useState(0);
+  const [order, setOrder] = useState<string | null>(null);
 
   return (
     <div
@@ -30,7 +33,9 @@ export function StorePreview({ context }: { context: EvaluationContext }) {
       )}
       <header className={`flex items-center justify-between border-b px-4 py-3 ${dark ? "border-slate-700" : "border-slate-200"}`}>
         <span className="font-semibold">Loja Exemplo</span>
-        <span className={`text-xs ${dark ? "text-slate-300" : "text-slate-600"}`}>Carrinho (0)</span>
+        <span role="status" className={`text-xs ${dark ? "text-slate-300" : "text-slate-600"}`}>
+          {oneClick && order ? `Compra simulada: ${order}` : `Carrinho (${cart})`}
+        </span>
       </header>
       <ul className="grid gap-4 p-4 grid-cols-2 sm:grid-cols-3">
         {PRODUCTS.map((p) => (
@@ -50,6 +55,7 @@ export function StorePreview({ context }: { context: EvaluationContext }) {
             )}
             <button
               type="button"
+              onClick={() => (oneClick ? setOrder(p.name) : setCart((n) => n + 1))}
               className={`mt-auto rounded-md px-2 py-2 text-sm leading-tight font-medium text-balance ${
                 oneClick ? "bg-emerald-700 text-white hover:bg-emerald-800" : dark ? "bg-slate-600 text-white hover:bg-slate-500" : "bg-slate-800 text-white hover:bg-slate-700"
               }`}
