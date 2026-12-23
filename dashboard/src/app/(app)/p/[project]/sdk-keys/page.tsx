@@ -13,7 +13,7 @@ import { Button, inputClass } from "@/components/ui/Button";
 import { CopyButton } from "@/components/ui/CopyButton";
 import { Dialog } from "@/components/ui/Dialog";
 import { EnvTabs } from "@/components/ui/EnvTabs";
-import { ErrorNote, Loading, NoEnvironments } from "@/components/ui/Notice";
+import { ErrorNote, Loading, NoEnvironments, StaleNote } from "@/components/ui/Notice";
 
 const BASE_URL = process.env.NEXT_PUBLIC_INTERRUPTOR_API_URL ?? "http://localhost:8080";
 
@@ -25,7 +25,7 @@ export default function SdkKeysPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <h1 className="text-2xl font-semibold">Chaves de SDK</h1>
-      {error && <ErrorNote>Não foi possível carregar os ambientes.</ErrorNote>}
+      {error && (environments ? <StaleNote /> : <ErrorNote>Não foi possível carregar os ambientes.</ErrorNote>)}
       {!environments && !error && <Loading />}
       {environments && env && (
         <>
@@ -49,7 +49,8 @@ function KeyPanel({ project, env }: { project: string; env: Environment }) {
   const [kind, setKind] = useState<"node" | "react">("node");
   const [flagKey, setFlagKey] = useState("");
 
-  const selectedFlag = flagKey || flags?.[0]?.key || "minha-flag";
+  // A escolhida pode ter sido apagada em outra tela.
+  const selectedFlag = (flags?.find((f) => f.key === flagKey) ?? flags?.[0])?.key ?? "minha-flag";
 
   function askRotate() {
     setError(null);
@@ -81,7 +82,7 @@ function KeyPanel({ project, env }: { project: string; env: Environment }) {
           {visible ? env.sdkKey : maskKey(env.sdkKey)}
         </code>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => setVisible((v) => !v)} aria-pressed={visible}>
+          <Button onClick={() => setVisible((v) => !v)}>
             {visible ? "Ocultar" : "Mostrar"}
           </Button>
           <CopyButton text={env.sdkKey} label="Copiar chave" />
@@ -99,7 +100,7 @@ function KeyPanel({ project, env }: { project: string; env: Environment }) {
             <label htmlFor="snippet-flag" className="text-xs font-medium text-slate-700">
               Flag do exemplo
             </label>
-            <select id="snippet-flag" value={flagKey} onChange={(e) => setFlagKey(e.target.value)} className={`${inputClass} mt-1`}>
+            <select id="snippet-flag" value={selectedFlag} onChange={(e) => setFlagKey(e.target.value)} className={`${inputClass} mt-1`}>
               {flags?.length ? (
                 flags.map((f) => (
                   <option key={f.key} value={f.key}>
@@ -107,7 +108,7 @@ function KeyPanel({ project, env }: { project: string; env: Environment }) {
                   </option>
                 ))
               ) : (
-                <option value="">minha-flag</option>
+                <option value="minha-flag">minha-flag</option>
               )}
             </select>
           </div>
