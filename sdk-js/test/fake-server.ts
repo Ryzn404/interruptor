@@ -36,6 +36,7 @@ export function fakeServer(initial: Ruleset) {
     streamStatus: 200,
     /** Conecta, mas não entrega nada: um proxy que segura a resposta. */
     streamMute: false,
+    streamType: 'text/event-stream;charset=UTF-8',
     /** Segura as respostas do ruleset até o teste liberar. */
     rulesetGate: undefined as Promise<void> | undefined,
     streams: [] as FakeStream[],
@@ -68,7 +69,10 @@ export function fakeServer(initial: Ruleset) {
         fail: () => controller.error(new TypeError('conexão perdida')),
         end: () => controller.close(),
       };
-      const body = new ReadableStream<Uint8Array>({ start: (c) => { controller = c; } });
+      const body = new ReadableStream<Uint8Array>({
+        start: (c) => { controller = c; },
+        cancel: () => { stream.aborted = true; },
+      });
       // Como o servidor real: a versão atual logo ao conectar.
       if (!state.streamMute) stream.push(versionEvent(state.ruleset.version));
       init?.signal?.addEventListener('abort', () => {
@@ -76,7 +80,7 @@ export function fakeServer(initial: Ruleset) {
         try { controller.error(new DOMException('aborted', 'AbortError')); } catch { /* já fechado */ }
       });
       state.streams.push(stream);
-      return new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+      return new Response(body, { status: 200, headers: { 'Content-Type': state.streamType } });
     }
 
     return new Response('não encontrado', { status: 404 });
