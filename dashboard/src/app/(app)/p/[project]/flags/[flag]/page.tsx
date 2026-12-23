@@ -214,8 +214,8 @@ function ConfigEditor({ project, flag, env, config, canWrite, draft, setDraft }:
 
   return (
     <div ref={panel} role="group" aria-label={`Configuração em ${env.name}`} tabIndex={-1} className="space-y-6 focus:outline-none">
-      <section className="flex items-center justify-between gap-4 rounded-lg border border-slate-200 bg-white p-4">
-        <div>
+      <section className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-slate-200 bg-white p-4">
+        <div className="min-w-0 flex-1">
           <h2 className="font-medium">{config.enabled ? "Ligada" : "Desligada"}</h2>
           <p className="text-sm text-slate-600">
             {config.enabled ? "A flag está avaliando regras e rollout neste ambiente." : "Todos recebem false neste ambiente. O valor padrão só vale com a flag ligada."}
