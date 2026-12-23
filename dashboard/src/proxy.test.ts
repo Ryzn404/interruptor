@@ -14,6 +14,12 @@ describe("proxy", () => {
     expect(new URL(response.headers.get("location") ?? "").pathname).toBe("/login");
   });
 
+  it("o login sabe para onde voltar", () => {
+    const target = (path: string) => new URL(proxy(request(path)).headers.get("location") ?? "").searchParams.get("next");
+    expect(target("/p/loja/flags/a?env=staging")).toBe("/p/loja/flags/a?env=staging");
+    expect(target("/")).toBeNull();
+  });
+
   it("sem cookie, responde 401 para rotas de API", () => {
     expect(proxy(request("/api/backend/admin/projects")).status).toBe(401);
   });

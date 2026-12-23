@@ -1,8 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import { Button, inputClass } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/Notice";
+import { readDetail } from "@/lib/api";
+import { pageAfterLogin } from "@/lib/next-page";
+
+const WELCOME = "Entre para gerenciar suas feature flags.";
+
+/** Num Suspense: a página é gerada no build, quando ainda não há endereço para ler. */
+function Welcome() {
+  return useSearchParams().has("next") ? "Entre para voltar à página que você abriu." : WELCOME;
+}
 
 export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
@@ -20,11 +30,11 @@ export default function LoginPage() {
         body: JSON.stringify({ username: form.get("username"), password: form.get("password") }),
       });
       if (response.ok) {
-        // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- recarga completa limpa o cache do SWR
-        window.location.assign("/");
+        // Recarga completa, para limpar o cache do SWR, e sem deixar o login no Voltar do navegador.
+        window.location.replace(pageAfterLogin(window.location.search, window.location.origin));
         return;
       }
-      setError(response.status === 401 ? "Usuário ou senha inválidos." : "Não foi possível entrar. Tente novamente.");
+      setError(await readDetail(response));
     } catch {
       setError("Não foi possível falar com o servidor.");
     }
@@ -38,7 +48,11 @@ export default function LoginPage() {
           <span aria-hidden="true" className="inline-block h-3 w-6 rounded-full bg-emerald-600" />
           <h1 className="text-xl font-semibold">Interruptor</h1>
         </div>
-        <p className="mt-1 text-sm text-slate-600">Entre para gerenciar suas feature flags.</p>
+        <p className="mt-1 text-sm text-slate-600">
+          <Suspense fallback={WELCOME}>
+            <Welcome />
+          </Suspense>
+        </p>
         <form onSubmit={submit} className="mt-6 space-y-4">
           <div>
             <label htmlFor="username" className="text-sm font-medium text-slate-700">

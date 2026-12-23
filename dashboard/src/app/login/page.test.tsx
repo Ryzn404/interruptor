@@ -1,0 +1,56 @@
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import LoginPage from "./page";
+
+vi.mock("next/navigation", () => import("@/test/navigation"));
+
+const replace = vi.fn();
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+async function login(search: string, response: Response) {
+  vi.stubGlobal("location", { origin: "http://painel.test", search, replace });
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+  render(<LoginPage />);
+  await userEvent.type(screen.getByLabelText("Usuário"), "ana");
+  await userEvent.type(screen.getByLabelText("Senha"), "segredo");
+  await userEvent.click(screen.getByRole("button", { name: "Entrar" }));
+}
+
+afterEach(() => {
+  cleanup();
+  replace.mockClear();
+  vi.unstubAllGlobals();
+});
+
+describe("login", () => {
+  it("volta para a página que a pessoa tinha pedido", async () => {
+    await login("?next=%2Fp%2Floja%2Fflags%2Fa%3Fenv%3Dstaging", json(200, {}));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("http://painel.test/p/loja/flags/a?env=staging"));
+    expect(screen.getByText("Entre para voltar à página que você abriu.")).toBeTruthy();
+  });
+
+  it("sem página pedida, vai para o início", async () => {
+    await login("", json(200, {}));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("http://painel.test/"));
+  });
+
+  it.each(["https://golpe.test", "//golpe.test", "/\\golpe.test", "/\t/golpe.test", "javascript:alert(1)", "http://["])(
+    "não leva para fora do painel: %j",
+    async (next) => {
+      await login(`?next=${encodeURIComponent(next)}`, json(200, {}));
+      await waitFor(() => expect(replace).toHaveBeenCalledWith("http://painel.test/"));
+    },
+  );
+
+  it("um caminho disfarçado de outro site continua no painel", async () => {
+    await login(`?next=${encodeURIComponent("/.//golpe.test")}`, json(200, {}));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("http://painel.test//golpe.test"));
+  });
+
+  it("mostra o motivo que o servidor deu", async () => {
+    await login("", json(502, { detail: "Não foi possível falar com o servidor." }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Não foi possível falar com o servidor.");
+    expect(replace).not.toHaveBeenCalled();
+  });
+});

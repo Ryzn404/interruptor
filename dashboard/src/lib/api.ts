@@ -1,5 +1,6 @@
 import useSWR from "swr";
 import useSWRInfinite from "swr/infinite";
+import { loginUrl } from "./next-page";
 import type { AuditPage, Environment, Flag, FlagConfigPatch, Me, Project } from "./types";
 
 export class ApiError extends Error {
@@ -14,7 +15,7 @@ export class ApiError extends Error {
 
 const GENERIC_ERROR = "Ocorreu um erro inesperado. Tente novamente.";
 
-async function readDetail(response: Response): Promise<string> {
+export async function readDetail(response: Response): Promise<string> {
   const type = response.headers.get("content-type") ?? "";
   if (type.includes("json")) {
     try {
@@ -41,8 +42,8 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
     throw new ApiError(0, "Não foi possível falar com o servidor.");
   }
   if (response.status === 401) {
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- recarga completa limpa o cache do SWR
-    window.location.assign("/login");
+    // Recarga completa: limpa o cache do SWR.
+    window.location.assign(loginUrl(window.location.pathname + window.location.search));
     throw new ApiError(401, await readDetail(response));
   }
   if (!response.ok) {
