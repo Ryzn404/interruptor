@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -92,6 +92,12 @@ describe("RulesEditor", () => {
     render(<Host initial={[{ attribute: "plan", operator: "equals", values: ["pro"] }]} />);
     await userEvent.click(screen.getByRole("button", { name: "Remover regra 1" }));
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Adicionar regra" }));
+  });
+
+  it("cada regra é um grupo com nome, para saber de qual são os campos", () => {
+    render(<Host initial={["pro", "free"].map((plan) => ({ attribute: "plan", operator: "equals", values: [plan] }))} />);
+    const second = within(screen.getByRole("group", { name: "Regra 2" }));
+    expect((second.getByLabelText("Valores") as HTMLInputElement).value).toBe("free");
   });
 
   it("mostra a mensagem do rollout quando não há regras", () => {
