@@ -27,6 +27,8 @@ export interface InterruptorClient {
   evaluate(flagKey: string, context?: EvaluationContext, fallback?: boolean): EvaluationResult;
   on(event: 'change', listener: (changedKeys: string[]) => void): () => void;
   on(event: 'error', listener: (error: Error) => void): () => void;
+  /** O stream abriu, pela primeira vez ou depois de uma queda: as mudanças chegam na hora. */
+  on(event: 'connect', listener: () => void): () => void;
   getRuleset(): Ruleset | undefined;
   /** Encerra o stream e os timers. */
   close(): void;
@@ -94,6 +96,7 @@ export function createClient(options: ClientOptions): InterruptorClient {
   const shutdown = new AbortController();
   const changeListeners = new Set<(keys: string[]) => void>();
   const errorListeners = new Set<(error: Error) => void>();
+  const connectListeners = new Set<(nothing: undefined) => void>();
 
   let ruleset: Ruleset | undefined;
   let etag: string | undefined;
@@ -274,6 +277,7 @@ export function createClient(options: ClientOptions): InterruptorClient {
             connected = true;
             backoff = INITIAL_BACKOFF_MS;
             if (!lastSyncFailed) unschedule();
+            notify(connectListeners, undefined);
           },
         );
       } catch (error) {
@@ -321,8 +325,8 @@ export function createClient(options: ClientOptions): InterruptorClient {
       ruleset
         ? evaluateFlag(findFlag(ruleset, flagKey), context, fallback)
         : { value: fallback, reason: 'CLIENT_NOT_READY' },
-    on(event: 'change' | 'error', listener: ((keys: string[]) => void) | ((error: Error) => void)) {
-      const set = (event === 'change' ? changeListeners : errorListeners) as Set<typeof listener>;
+    on(event: 'change' | 'error' | 'connect', listener: () => void) {
+      const set = { change: changeListeners, error: errorListeners, connect: connectListeners }[event] as Set<() => void>;
       set.add(listener);
       return () => {
         set.delete(listener);
