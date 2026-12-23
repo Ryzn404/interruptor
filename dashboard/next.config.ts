@@ -1,9 +1,12 @@
+import { networkInterfaces } from "node:os";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   // Impede o `next dev` de gerar/atualizar o AGENTS.md sozinho.
   agentRules: false,
   experimental: { agentUpgrade: false },
+  // O `next dev` só atende a localhost: aberto por 127.0.0.1 ou pelo IP da rede (no celular), o painel não reage.
+  allowedDevOrigins: Object.values(networkInterfaces()).flatMap((addresses) => (addresses ?? []).map((a) => a.address)),
   headers: async () => [
     {
       source: "/:path*",
