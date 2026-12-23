@@ -9,9 +9,9 @@ vi.mock("next/navigation", () => import("@/test/navigation"));
 const replace = vi.fn();
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-async function login(search: string, response: Response, username = "ana") {
+async function login(search: string, response: Response | typeof fetch, username = "ana") {
   vi.stubGlobal("location", { origin: "http://painel.test", search, replace });
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+  vi.stubGlobal("fetch", response instanceof Response ? vi.fn().mockResolvedValue(response) : response);
   render(<LoginPage />);
   await userEvent.type(screen.getByLabelText("Usuário"), username);
   await userEvent.type(screen.getByLabelText("Senha"), "segredo");
@@ -47,6 +47,15 @@ describe("login", () => {
   it("um caminho disfarçado de outro site continua no painel", async () => {
     await login(`?next=${encodeURIComponent("/.//golpe.test")}`, json(200, {}));
     await waitFor(() => expect(replace).toHaveBeenCalledWith("http://painel.test//golpe.test"));
+  });
+
+  it("se o navegador não guardou a sessão, diz o motivo em vez de voltar ao login em silêncio", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(json(200, {})).mockResolvedValueOnce(json(401, {}));
+    await login("", fetch);
+    expect((await screen.findByRole("alert")).textContent).toContain("O navegador não guardou a sessão.");
+    expect(fetch).toHaveBeenLastCalledWith("/api/backend/auth/me");
+    expect(replace).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Entrar" })).toBeTruthy();
   });
 
   it("antes de o JavaScript assumir a página não dá para enviar: a senha iria para o endereço", () => {
