@@ -54,6 +54,8 @@ export function RulesEditor({ rules, onChange, disabled }: { rules: Rule[]; onCh
                 Atributo
                 <input
                   {...exactText}
+                  // Só a regra recém-adicionada nasce sem atributo: ela fica antes do botão, fora do caminho do Tab.
+                  autoFocus={row.attribute === ""}
                   className={`${inputClass} mt-1`}
                   value={row.attribute}
                   disabled={disabled}
