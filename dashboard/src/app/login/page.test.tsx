@@ -62,6 +62,10 @@ describe("login", () => {
     const container = document.body.appendChild(document.createElement("div"));
     container.innerHTML = renderToString(<LoginPage />);
     expect(screen.getByRole<HTMLButtonElement>("button").disabled).toBe(true);
+    // Ao recarregar, o Firefox devolve o botão ligado de antes, a não ser com autocomplete="off".
+    expect(screen.getByRole("button").getAttribute("autocomplete")).toBe("off");
+    // E, se mesmo assim algo enviar o formulário, a senha vai no corpo.
+    expect(container.querySelector("form")!.method).toBe("post");
     render(<LoginPage />, { container, hydrate: true });
     expect(screen.getByRole<HTMLButtonElement>("button").disabled).toBe(false);
   });
