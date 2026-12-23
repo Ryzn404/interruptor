@@ -8,7 +8,7 @@ import { deleteFlag, flagsKey, useFlags, useProjects } from "@/lib/api";
 import { errorMessage, updateFlagConfig } from "@/lib/flag-mutations";
 import { useCanWrite, useEnvChoice } from "@/lib/hooks";
 import { validateRules } from "@/lib/rules";
-import type { EnvironmentSummary, Flag, FlagConfig, FlagConfigPatch } from "@/lib/types";
+import type { EnvironmentSummary, Flag, FlagConfig, FlagConfigPatch, Rule } from "@/lib/types";
 import { useUnsaved } from "@/lib/unsaved";
 import { FlagToggle } from "@/components/flags/FlagToggle";
 import { RolloutSlider } from "@/components/flags/RolloutSlider";
@@ -160,10 +160,11 @@ function ConfigEditor({ project, flag, env, config, canWrite, draft, setDraft }:
   const rules = draft.rules ?? config.rules;
   const rollout = draft.rolloutPercentage ?? config.rolloutPercentage;
   const defaultValue = draft.defaultValue ?? config.defaultValue;
-  // O editor de regras guarda o texto localmente: só o recarregamos enquanto não há edição.
+  // O editor de regras guarda o texto localmente. Só o recarregamos sem edição pendente e se as regras forem
+  // outras: depois de salvar são as mesmas, e recarregar tiraria o foco de quem já voltou a digitar.
   const serverRules = JSON.stringify(config.rules);
-  const [rulesKey, setRulesKey] = useState(serverRules);
-  if (draft.rules === undefined && rulesKey !== serverRules) setRulesKey(serverRules);
+  const [editor, setEditor] = useState({ shows: serverRules, key: 0 });
+  if (draft.rules === undefined && editor.shows !== serverRules) setEditor({ shows: serverRules, key: editor.key + 1 });
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -181,6 +182,11 @@ function ConfigEditor({ project, flag, env, config, canWrite, draft, setDraft }:
       else next[field] = value;
       return next;
     });
+  }
+
+  function editRules(next: Rule[]) {
+    setEditor((e) => ({ ...e, shows: JSON.stringify(next) }));
+    edit("rules", next);
   }
 
   async function save() {
@@ -226,7 +232,7 @@ function ConfigEditor({ project, flag, env, config, canWrite, draft, setDraft }:
 
       <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
         <h2 className="font-medium">Regras de público</h2>
-        <RulesEditor key={rulesKey} rules={rules} onChange={(r) => edit("rules", r)} disabled={!canWrite} />
+        <RulesEditor key={editor.key} rules={rules} onChange={editRules} disabled={!canWrite} />
       </section>
 
       <section className="rounded-lg border border-slate-200 bg-white p-4">

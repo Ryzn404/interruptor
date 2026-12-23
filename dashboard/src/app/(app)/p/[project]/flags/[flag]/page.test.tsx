@@ -164,6 +164,30 @@ describe("página da flag", () => {
     expect([saveButton().disabled, saveButton().getAttribute("aria-disabled")]).toEqual([false, "true"]);
   });
 
+  it("quem já voltou a um campo das regras não perde o foco quando o salvamento termina", async () => {
+    let release = () => {};
+    const patchGate = new Promise<void>((resolve) => (release = resolve));
+    backend({ config: { rules: [{ attribute: "country", operator: "in", values: ["BR"] }] } }, { patchGate });
+    await mount();
+    fireEvent.change(screen.getByLabelText("Valores"), { target: { value: "BR, PT" } });
+    fireEvent.click(saveButton());
+    await settle();
+    screen.getByLabelText("Valores").focus();
+    release();
+    await settle();
+    expect(screen.getByRole("status").textContent).toBe("Alterações salvas.");
+    expect(document.activeElement).toBe(screen.getByLabelText("Valores"));
+  });
+
+  it("regras mudadas por outra pessoa aparecem no editor que não foi mexido", async () => {
+    const server: { config: Partial<FlagConfig> } = { config: { rules: [{ attribute: "country", operator: "in", values: ["BR"] }] } };
+    backend(server);
+    await mount();
+    server.config = { rules: [{ attribute: "country", operator: "in", values: ["AR"] }] };
+    await refocus();
+    expect((screen.getByLabelText("Valores") as HTMLInputElement).value).toBe("AR");
+  });
+
   it("uma falha passageira do servidor não apaga o que estava sendo editado", async () => {
     const opts: Options = {};
     backend({ config: {} }, opts);
