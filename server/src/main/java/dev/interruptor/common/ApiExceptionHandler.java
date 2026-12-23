@@ -63,6 +63,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.UNAUTHORIZED, "Usuário ou senha inválidos.");
     }
 
+    @ExceptionHandler(TooManyAttemptsException.class)
+    ResponseEntity<ProblemDetail> tooManyAttempts(TooManyAttemptsException e) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(Math.ceilDiv(e.retryAfter().toMillis(), 1000)))
+                .body(problem(HttpStatus.TOO_MANY_REQUESTS, e.getMessage()));
+    }
+
     /** Duas criações iguais ao mesmo tempo passam pela checagem, e só o banco percebe a segunda. */
     @ExceptionHandler(DataIntegrityViolationException.class)
     ProblemDetail dataIntegrity(DataIntegrityViolationException e) {
@@ -153,6 +160,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             case METHOD_NOT_ALLOWED -> "Método não aceito";
             case NOT_ACCEPTABLE, UNSUPPORTED_MEDIA_TYPE -> "Formato não aceito";
             case CONFLICT -> "Conflito";
+            case TOO_MANY_REQUESTS -> "Tentativas demais";
             default -> status.is4xxClientError() ? "Pedido inválido" : "Erro interno";
         };
     }

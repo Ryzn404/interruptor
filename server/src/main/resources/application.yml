@@ -36,4 +36,6 @@ interruptor:
     # Admin inicial, criado na primeira subida se ainda não existir.
     admin-username: ${INTERRUPTOR_ADMIN_USERNAME:admin}
     admin-password: ${INTERRUPTOR_ADMIN_PASSWORD:}
+    # O mesmo valor no painel: é com ele que o painel prova que o endereço que informa no login é verdadeiro.
+    proxy-secret: ${INTERRUPTOR_PROXY_SECRET:}
   demo-data: false

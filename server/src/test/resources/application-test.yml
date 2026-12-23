@@ -9,4 +9,5 @@ interruptor:
     jwt-secret: test-secret-0123456789abcdef0123456789abcdef
     admin-username: admin
     admin-password: admin-test-123
+    proxy-secret: segredo-do-painel-nos-testes
   demo-data: false

@@ -1,22 +1,26 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const jar = vi.hoisted(() => ({ set: vi.fn(), delete: vi.fn() }));
+const jar = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn(), delete: vi.fn() }));
 vi.mock("next/headers", () => ({ cookies: async () => jar }));
 
 const { POST, DELETE } = await import("./route");
 
-const login = (body: string, contentType: string | null = "application/json") =>
+const login = (body: string, contentType: string | null = "application/json", headers: Record<string, string> = {}) =>
   POST(
     new Request("http://painel.local/api/session", {
       method: "POST",
-      headers: contentType ? { "content-type": contentType } : {},
+      headers: contentType ? { "content-type": contentType, ...headers } : headers,
       body,
     }),
   );
 const credentials = JSON.stringify({ username: "admin", password: "senha" });
 
+const entered = () =>
+  Response.json({ token: "jwt-123", expiresAt: "2030-01-01T00:00:00Z", user: { username: "admin", role: "ADMIN" }, deviceToken: "navegador-1" });
+
 beforeEach(() => {
+  jar.get.mockReset();
   jar.set.mockClear();
   jar.delete.mockClear();
 });
@@ -27,10 +31,7 @@ afterEach(() => {
 
 describe("/api/session", () => {
   it("login grava o token em cookie httpOnly", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      Response.json({ token: "jwt-123", expiresAt: "2030-01-01T00:00:00Z", user: { username: "admin", role: "ADMIN" } }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(entered()));
 
     const response = await login(credentials);
 
@@ -70,6 +71,66 @@ describe("/api/session", () => {
     expect((await broken.json()).detail).toMatch(/O servidor não conseguiu/);
   });
 
+  it("com tentativas demais, repassa o aviso e o tempo de espera em vez de culpar a senha", async () => {
+    const detail = "Muitas tentativas com a senha errada. Tente de novo em 12 minutos.";
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ detail }, { status: 429, headers: { "Retry-After": "700" } })));
+
+    const response = await login(credentials);
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("700");
+    expect(await response.json()).toEqual({ detail });
+    expect(jar.set).not.toHaveBeenCalled();
+  });
+
+  it("um 429 de outro proxy no caminho também vira um aviso legível", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("<h1>Too many requests</h1>", { status: 429 })));
+
+    const response = await login(credentials);
+
+    expect(response.status).toBe(429);
+    expect((await response.json()).detail).toBe("Muitas tentativas. Espere alguns minutos e tente de novo.");
+  });
+
+  it("com o segredo, informa o endereço que o proxy na frente do painel escreveu", async () => {
+    vi.stubEnv("INTERRUPTOR_PROXY_SECRET", "segredo");
+    const fetchMock = vi.fn().mockResolvedValue(entered());
+    vi.stubGlobal("fetch", fetchMock);
+
+    // O visitante escreve o começo da lista, e o proxy acrescenta no fim o endereço que viu.
+    await login(credentials, "application/json", { "x-forwarded-for": "1.1.1.1, 203.0.113.7" });
+
+    expect(fetchMock.mock.calls[0][1].headers).toMatchObject({
+      "X-Interruptor-Client-Address": "203.0.113.7",
+      "X-Interruptor-Proxy-Secret": "segredo",
+    });
+  });
+
+  it("sem o segredo, não repassa um endereço que o visitante pode ter inventado", async () => {
+    vi.stubEnv("INTERRUPTOR_PROXY_SECRET", "");
+    const fetchMock = vi.fn().mockResolvedValue(entered());
+    vi.stubGlobal("fetch", fetchMock);
+
+    await login(credentials, "application/json", { "x-forwarded-for": "1.1.1.1" });
+
+    expect(fetchMock.mock.calls[0][1].headers).toEqual({ "Content-Type": "application/json" });
+  });
+
+  it("lembra o navegador que entrou, num cookie que só o login recebe", async () => {
+    jar.get.mockImplementation((name: string) => (name === "interruptor_device" ? { value: "navegador-0" } : undefined));
+    const fetchMock = vi.fn().mockResolvedValue(entered());
+    vi.stubGlobal("fetch", fetchMock);
+
+    await login(credentials);
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ username: "admin", password: "senha", deviceToken: "navegador-0" });
+    expect(jar.set).toHaveBeenCalledWith(
+      "interruptor_device",
+      "navegador-1",
+      expect.objectContaining({ httpOnly: true, sameSite: "lax", path: "/api/session", maxAge: 90 * 24 * 60 * 60 }),
+    );
+  });
+
   it("não espera para sempre por um servidor parado", async () => {
     const fetchMock = vi.fn().mockRejectedValue(new DOMException("timeout", "TimeoutError"));
     vi.stubGlobal("fetch", fetchMock);
@@ -107,9 +168,9 @@ describe("/api/session", () => {
     expect(response.status).toBe(401);
   });
 
-  it("logout apaga o cookie", async () => {
+  it("logout apaga a sessão, e o navegador continua lembrado", async () => {
     const response = await DELETE();
     expect(response.status).toBe(204);
-    expect(jar.delete).toHaveBeenCalledWith("interruptor_token");
+    expect(jar.delete.mock.calls).toEqual([["interruptor_token"]]);
   });
 });
