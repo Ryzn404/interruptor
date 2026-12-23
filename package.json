@@ -10,8 +10,8 @@
   "scripts": {
     "dev": "npm run build:sdk && npm run dev -w dashboard",
     "build:sdk": "npm run build -w interruptor-sdk",
-    "test": "npm test --workspaces --if-present",
+    "test": "npm run build:sdk && npm test --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run build:sdk && npm run typecheck --workspaces --if-present"
   }
 }

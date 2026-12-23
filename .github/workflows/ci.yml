@@ -39,12 +39,17 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Build (SDK primeiro; o painel usa o pacote compilado)
-        run: npm run build --workspaces --if-present
+      # Sem build antes, como num clone novo: test e typecheck compilam o SDK que o painel usa.
       - run: npm run lint
       - run: npm run typecheck
       - name: Testes (inclui conformance/cases.json no SDK)
         run: npm test
+      - run: npm run build --workspaces --if-present
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 18
+      - name: SDK compilado no Node 18, o mínimo que ele promete
+        run: node sdk-js/test/smoke.mjs
 
   docker:
     name: Imagem Docker e PostgreSQL
