@@ -77,7 +77,7 @@ public class FlagService {
             configs.save(FlagConfig.initial(flag, environment));
             versions.bump(environment.getId());
         }
-        audit.record(project.getId(), null, key, AuditAction.FLAG_CREATED, null, FlagSnapshot.of(flag));
+        audit.record(projectKey, null, key, AuditAction.FLAG_CREATED, null, FlagSnapshot.of(flag));
         return response(project, flag);
     }
 
@@ -86,14 +86,15 @@ public class FlagService {
         Flag flag = flag(project, flagKey);
         FlagSnapshot before = FlagSnapshot.of(flag);
         flag.describe(name, description == null ? "" : description);
-        audit.record(project.getId(), null, flagKey, AuditAction.FLAG_UPDATED, before, FlagSnapshot.of(flag));
+        FlagSnapshot after = FlagSnapshot.of(flag);
+        if (!before.equals(after)) audit.record(projectKey, null, flagKey, AuditAction.FLAG_UPDATED, before, after);
         return response(project, flag);
     }
 
     public void delete(String projectKey, String flagKey) {
         Project project = projects.get(projectKey);
         Flag flag = flag(project, flagKey);
-        audit.record(project.getId(), null, flagKey, AuditAction.FLAG_DELETED, FlagSnapshot.of(flag), null);
+        audit.record(projectKey, null, flagKey, AuditAction.FLAG_DELETED, FlagSnapshot.of(flag), null);
         flags.delete(flag);
         projects.environments(project).forEach(environment -> versions.bump(environment.getId()));
     }
@@ -113,7 +114,7 @@ public class FlagService {
         if (!before.equals(after)) {
             config.touch();
             versions.bump(environment.getId());
-            audit.record(project.getId(), envKey, flagKey, AuditAction.FLAG_CONFIG_UPDATED, before, after);
+            audit.record(projectKey, envKey, flagKey, AuditAction.FLAG_CONFIG_UPDATED, before, after);
         }
         return response(project, flag);
     }

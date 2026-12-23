@@ -18,10 +18,20 @@ class AuditController {
     }
 
     @GetMapping("/api/admin/projects/{projectKey}/audit")
-    AuditService.AuditPage list(@PathVariable String projectKey,
+    AuditService.AuditPage ofProject(@PathVariable String projectKey,
             @RequestParam(required = false) String flagKey,
-            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(required = false) Long before,
             @RequestParam(defaultValue = "50") int size) {
-        return audit.list(projects.get(projectKey).getId(), flagKey, page, size);
+        projects.get(projectKey);
+        return audit.list(projectKey, flagKey, before, size);
+    }
+
+    /** Tudo, inclusive usuários criados e projetos que já foram apagados. Só ADMIN (regra em SecurityConfig). */
+    @GetMapping("/api/admin/audit")
+    AuditService.AuditPage all(@RequestParam(required = false) String projectKey,
+            @RequestParam(required = false) String flagKey,
+            @RequestParam(required = false) Long before,
+            @RequestParam(defaultValue = "50") int size) {
+        return audit.list(projectKey, flagKey, before, size);
     }
 }

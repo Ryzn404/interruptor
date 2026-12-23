@@ -21,8 +21,9 @@ public class AuditEvent {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "project_id", nullable = false)
-    private Long projectId;
+    /** Só a chave, sem ligação com a tabela: o histórico fica quando o projeto é apagado. */
+    @Column(name = "project_key", length = 64)
+    private String projectKey;
 
     @Column(name = "environment_key", length = 64)
     private String environmentKey;
@@ -49,9 +50,9 @@ public class AuditEvent {
 
     protected AuditEvent() {}
 
-    AuditEvent(Long projectId, String environmentKey, String flagKey, String actor, AuditAction action,
+    AuditEvent(String projectKey, String environmentKey, String flagKey, String actor, AuditAction action,
             String beforeState, String afterState) {
-        this.projectId = projectId;
+        this.projectKey = projectKey;
         this.environmentKey = environmentKey;
         this.flagKey = flagKey;
         this.actor = actor;
@@ -63,6 +64,10 @@ public class AuditEvent {
 
     public Long getId() {
         return id;
+    }
+
+    public String getProjectKey() {
+        return projectKey;
     }
 
     public String getEnvironmentKey() {

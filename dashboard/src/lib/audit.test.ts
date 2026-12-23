@@ -68,6 +68,7 @@ describe("describeAuditEvent", () => {
   it("eventos de projeto, ambiente e chave", () => {
     expect(describeAuditEvent(event({ action: "PROJECT_CREATED", flagKey: null, environment: null, after: { key: "loja", name: "Loja" } })).title).toBe("criou o projeto Loja");
     expect(describeAuditEvent(event({ action: "PROJECT_UPDATED", flagKey: null, environment: null, before: { key: "loja", name: "A" }, after: { key: "loja", name: "B" } })).title).toBe("renomeou o projeto para B");
+    expect(describeAuditEvent(event({ action: "PROJECT_DELETED", flagKey: null, environment: null, before: { key: "loja", name: "Loja" }, after: null })).title).toBe("apagou o projeto Loja");
     expect(describeAuditEvent(event({ action: "SDK_KEY_ROTATED", flagKey: null })).title).toBe("girou a chave de SDK de production");
     expect(describeAuditEvent(event({ action: "ENVIRONMENT_CREATED", flagKey: null, environment: "qa" })).title).toBe("criou o ambiente qa");
     expect(describeAuditEvent(event({ action: "ENVIRONMENT_DELETED", flagKey: null, environment: "qa" })).title).toBe("apagou o ambiente qa");

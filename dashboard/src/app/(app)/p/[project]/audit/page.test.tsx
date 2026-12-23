@@ -19,15 +19,15 @@ const event = (id: number, flagKey: string) => ({
 });
 const flagStub = (key: string) => ({ key, name: `Flag ${key}`, description: "", createdAt: "2026-01-01T00:00:00Z", environments: {} });
 
-/** Três eventos no total, duas por página; o filtro por flag tem um só. */
-function backend() {
+/** Duas por página, do mais novo para o mais antigo, como o servidor; o filtro por flag tem um evento só. */
+function backend(events = [event(3, "f3"), event(2, "f2"), event(1, "f1")]) {
   const fetchMock = vi.fn((url: string) => {
     const parsed = new URL(url, "http://painel.local");
     if (parsed.pathname.endsWith("/audit")) {
-      const page = Number(parsed.searchParams.get("page") ?? 0);
-      if (parsed.searchParams.get("flagKey")) return Promise.resolve(json({ items: [event(9, "x")], page: 0, size: 2, totalItems: 1 }));
-      const pages = [[event(3, "f3"), event(2, "f2")], [event(1, "f1")]];
-      return Promise.resolve(json({ items: pages[page] ?? [], page, size: 2, totalItems: 3 }));
+      if (parsed.searchParams.get("flagKey")) return Promise.resolve(json({ items: [event(9, "x")], hasMore: false }));
+      const before = Number(parsed.searchParams.get("before") ?? Infinity);
+      const older = events.filter((e) => e.id < before);
+      return Promise.resolve(json({ items: older.slice(0, 2), hasMore: older.length > 2 }));
     }
     if (parsed.pathname.endsWith("/flags")) return Promise.resolve(json([flagStub("x")]));
     return Promise.resolve(json([]));
@@ -67,6 +67,18 @@ describe("página de auditoria", () => {
     expect(screen.queryByRole("button", { name: "Carregar mais" })).toBeNull();
   });
 
+  it("um evento novo entre uma página e outra não repete nem esconde os antigos", async () => {
+    const events = [event(3, "f3"), event(2, "f2"), event(1, "f1")];
+    backend(events);
+    await mount();
+
+    events.unshift(event(4, "f4"));
+    await userEvent.click(screen.getByRole("button", { name: "Carregar mais" }));
+    expect(await screen.findByText(/criou a flag f1/)).toBeTruthy();
+    const keys = screen.getAllByRole("listitem").map((li) => /f\d/.exec(li.textContent ?? "")?.[0]);
+    expect(keys).toEqual(["f4", "f3", "f2", "f1"]);
+  });
+
   it("trocar o filtro volta à primeira página", async () => {
     const fetchMock = backend();
     await mount();
@@ -77,8 +89,8 @@ describe("página de auditoria", () => {
     expect(await screen.findByText(/criou a flag x/)).toBeTruthy();
     expect(has(/criou a flag f3/)).toBe(false);
     expect(screen.queryByRole("button", { name: "Carregar mais" })).toBeNull();
-    expect(urls(fetchMock).some((u) => u.includes("flagKey=x") && u.includes("page=0"))).toBe(true);
-    expect(urls(fetchMock).some((u) => u.includes("flagKey=x") && u.includes("page=1"))).toBe(false);
+    expect(urls(fetchMock).some((u) => u.includes("flagKey=x"))).toBe(true);
+    expect(urls(fetchMock).some((u) => u.includes("flagKey=x") && u.includes("before="))).toBe(false);
   });
 
   it("mantém a ordem vinda do servidor", async () => {
