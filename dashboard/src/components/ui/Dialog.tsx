@@ -33,7 +33,7 @@ export function Dialog({ open, onClose, title, children }: { open: boolean; onCl
         <h2 id={titleId} className="text-lg font-semibold text-slate-900">
           {title}
         </h2>
-        <div className="mt-4">{children}</div>
+        <div className="mt-4 wrap-anywhere">{children}</div>
       </div>
     </dialog>
   );

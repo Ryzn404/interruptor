@@ -77,7 +77,7 @@ function KeyPanel({ project, env }: { project: string; env: Environment }) {
   return (
     <div className="space-y-6">
       <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
-        <h2 className="font-medium">Chave de SDK de {env.name}</h2>
+        <h2 className="font-medium wrap-anywhere">Chave de SDK de {env.name}</h2>
         <code className="block break-all rounded-md bg-slate-100 px-3 py-2 font-mono text-sm text-slate-900" data-testid="sdk-key">
           {visible ? env.sdkKey : maskKey(env.sdkKey)}
         </code>

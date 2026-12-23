@@ -44,7 +44,7 @@ export default function AuditPage() {
         <p className="rounded-lg border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-600">Nenhum evento registrado.</p>
       )}
 
-      <ol className="space-y-0 border-l-2 border-slate-200 pl-5">
+      <ol className="space-y-0 border-l-2 border-slate-200 pl-5 wrap-anywhere">
         {items.map((event) => {
           const { title, changes } = describeAuditEvent(event, envName);
           return (

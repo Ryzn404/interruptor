@@ -21,7 +21,7 @@ export function EventLog({ entries }: { entries: LogEntry[] }) {
             {entries.map((e) => (
               <li key={e.id} className="flex gap-3 px-4 py-2">
                 <time className="shrink-0 font-mono text-xs text-slate-600">{e.time}</time>
-                <span className={e.kind === "error" ? "text-red-700" : "text-slate-800"}>{e.text}</span>
+                <span className={`wrap-anywhere ${e.kind === "error" ? "text-red-700" : "text-slate-800"}`}>{e.text}</span>
               </li>
             ))}
           </ol>
