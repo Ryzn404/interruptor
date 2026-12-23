@@ -42,7 +42,7 @@ describe("describeAuditEvent", () => {
     expect(r.changes).toEqual([
       { field: "Rollout", before: "100%", after: "30%" },
       { field: "Valor padrão", before: "false", after: "true" },
-      { field: "Regras", before: "nenhuma", after: "country in [BR, PT]" },
+      { field: "Regras", before: "nenhuma", after: "country está em BR, PT" },
     ]);
   });
 
