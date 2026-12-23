@@ -98,6 +98,18 @@ describe("FlagsPage", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Não foi possível carregar os projetos.");
   });
 
+  it("com a lista na tela, o servidor que cai vira um aviso só, sem dizer que ela não carregou", async () => {
+    backend();
+    mount();
+    await screen.findByText("Flag A");
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed")));
+    act(() => void window.dispatchEvent(new Event("online")));
+    expect((await screen.findByRole("alert")).textContent).toBe("Não foi possível atualizar. Os dados abaixo podem estar velhos.");
+    await settle();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByText("Flag A")).toBeTruthy();
+  });
+
   it("leva o ambiente escolhido para a página da flag", async () => {
     backend();
     mount();
