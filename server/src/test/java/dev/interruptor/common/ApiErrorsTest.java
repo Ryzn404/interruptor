@@ -64,6 +64,15 @@ class ApiErrorsTest extends ApiTestSupport {
         assertProblem(post("/api/admin/projects", "{\"key\":\"%s\",\"name\":\"x\"}".formatted(key)), HttpStatus.BAD_REQUEST, "key:");
     }
 
+    /** O login é público: sem limite, qualquer um encheria a memória do servidor. */
+    @Test
+    void aBodyThatIsTooBigIsRefusedBeforeItFillsTheMemory() {
+        String body = "{\"username\":\"%s\",\"password\":\"x\"}".formatted("a".repeat(1_200_000));
+
+        assertProblem(mvc.post().uri("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(body).exchange(),
+                HttpStatus.BAD_REQUEST, "1 MB");
+    }
+
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
             GET    | /api/admin/nada                    | 404 | endereço

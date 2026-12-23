@@ -25,6 +25,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.util.DisconnectedClientHelper;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.exc.StreamConstraintsException;
 import tools.jackson.databind.DatabindException;
 import tools.jackson.databind.exc.UnrecognizedPropertyException;
 
@@ -122,6 +123,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     private static String unreadable(Throwable cause) {
+        if (cause instanceof StreamConstraintsException) return "O corpo passa do limite de 1 MB ou tem níveis demais.";
         if (cause instanceof UnrecognizedPropertyException e) return "Campo desconhecido: " + path(e) + ".";
         if (cause instanceof DatabindException e && !e.getPath().isEmpty()) return "Valor inválido para o campo " + path(e) + ".";
         return "O corpo precisa ser um JSON válido, no formato deste endereço.";

@@ -70,6 +70,17 @@ describe("proxy /api/backend", () => {
     expect((init.headers as Record<string, string>)["Content-Type"]).toBe("application/json");
   });
 
+  it("recusa com 413 um corpo de mais de 1 MB, sem chamar a API", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const response = await PATCH(
+      new Request("http://painel.local/api/backend/admin/projects/loja", { method: "PATCH", body: "a".repeat(1_200_000) }),
+      { params: Promise.resolve({ path: ["admin", "projects", "loja"] }) },
+    );
+    expect(response.status).toBe(413);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("apaga o cookie quando a API responde 401", async () => {
     vi.stubGlobal(
       "fetch",
