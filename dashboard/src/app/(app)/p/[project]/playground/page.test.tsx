@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { InterruptorError } from "interruptor-sdk";
 import { SWRConfig } from "swr";
@@ -85,6 +85,23 @@ describe("Playground", () => {
     expect(screen.getByText("Sem conexão com o servidor. Tentando de novo.")).toBeTruthy();
     expect(screen.getByText("O servidor respondeu com erro 503. Tentando de novo.")).toBeTruthy();
     expect(screen.getByText("A chave de SDK deste ambiente não vale mais. Buscando a nova.")).toBeTruthy();
+  });
+
+  it("quando a conexão volta, o último evento diz que voltou", async () => {
+    await mount();
+    act(() => created[0].emit("error", new TypeError("Failed to fetch")));
+    act(() => created[0].emit("connect", undefined));
+    const log = within(screen.getByRole("region", { name: "Registro de eventos" }));
+    expect(log.getAllByRole("listitem")[0].textContent).toContain("Conectado. As mudanças chegam na hora.");
+  });
+
+  it("a mesma falha repetida não empurra o resto do registro para fora", async () => {
+    await mount();
+    act(() => {
+      for (let i = 0; i < 30; i++) created[0].emit("error", new TypeError("Failed to fetch"));
+    });
+    expect(screen.getAllByText("Sem conexão com o servidor. Tentando de novo.")).toHaveLength(1);
+    expect(screen.getByText("Conectando ao ambiente Produção")).toBeTruthy();
   });
 
   it("quando a chave é girada em outra tela, busca a nova e reconecta", async () => {

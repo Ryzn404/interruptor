@@ -35,8 +35,11 @@ export default function PlaygroundPage() {
 
   useEffect(() => {
     if (!sdkKey) return;
-    const log = (text: string, kind: LogEntry["kind"] = "info") =>
-      setEntries((prev) => [{ id: nextId.current++, time: timeNow(), text, kind }, ...prev].slice(0, MAX_EVENTS));
+    const log = (text: string, kind: LogEntry["kind"] = "info") => {
+      const entry = { id: nextId.current++, time: timeNow(), text, kind };
+      // Uma queda longa repete a mesma falha: só a hora anda, para não empurrar para fora o que veio antes.
+      setEntries((prev) => [entry, ...(prev[0]?.text === text ? prev.slice(1) : prev)].slice(0, MAX_EVENTS));
+    };
 
     const next = createClient({ sdkKey, baseUrl: BASE_URL });
     let first = true;
@@ -51,6 +54,7 @@ export default function PlaygroundPage() {
       log(describeError(e), "error");
       if ("status" in e && e.status === 401) void refreshKeys();
     });
+    const offConnect = next.on("connect", () => log("Conectado. As mudanças chegam na hora."));
     // Expor o cliente recém-criado (recurso externo) ao resto da página.
     setClient(next);
     log(`Conectando ao ambiente ${envName}`);
@@ -58,6 +62,7 @@ export default function PlaygroundPage() {
     return () => {
       offChange();
       offError();
+      offConnect();
       next.close();
     };
     // envName só entra no texto do log; a conexão depende da chave.
