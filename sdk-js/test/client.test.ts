@@ -392,6 +392,17 @@ describe('createClient', () => {
     expect(server.count(RULESET)).toBeLessThanOrEqual(3);
   });
 
+  it('uma flag que não existe devolve o fallback, mesmo com nome de propriedade do JavaScript', async () => {
+    const server = fakeServer(ruleset(1, [flag('novo-checkout')]));
+    const c = start(server, { streaming: false });
+    await c.ready();
+
+    for (const key of ['constructor', 'toString', '__proto__']) {
+      expect(c.evaluate(key, {}, true)).toEqual({ value: true, reason: 'FLAG_NOT_FOUND' });
+      expect(c.isEnabled(key, {}, true)).toBe(true);
+    }
+  });
+
   it('close() aborta o stream e para os timers', async () => {
     const server = fakeServer(ruleset(1, [flag('novo-checkout')]));
     const c = start(server, { pollIntervalMs: 1000 });
