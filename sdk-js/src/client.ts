@@ -9,7 +9,7 @@ export interface ClientOptions {
   baseUrl: string;
   /** Recebe mudanças por SSE. Com `false`, usa só polling. Padrão: `true`. */
   streaming?: boolean;
-  /** Intervalo do polling de reserva, em milissegundos. Padrão: 30 000. */
+  /** Intervalo do polling de reserva, em milissegundos. Padrão, também para 0 ou menos: 30 000. */
   pollIntervalMs?: number;
   /** Implementação de `fetch`. Padrão: o `fetch` global (Node 18+ e navegadores). */
   fetch?: typeof fetch;
@@ -42,6 +42,9 @@ export class InterruptorError extends Error {
   }
 }
 
+const DEFAULT_POLL_MS = 30_000;
+/** O maior prazo do setTimeout. Acima dele o prazo vira 1 ms, e o polling, uma rajada. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
 const INITIAL_BACKOFF_MS = 1_000;
 const MAX_BACKOFF_MS = 30_000;
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -73,6 +76,9 @@ function changedKeys(previous: Ruleset | undefined, next: Ruleset): string[] {
   );
 }
 
+/** Entre metade e o total: se o servidor reinicia, os clientes não voltam todos no mesmo instante. */
+const jitter = (ms: number) => ms * (0.5 + Math.random() / 2);
+
 const isAuthError = (error: unknown) =>
   error instanceof InterruptorError && (error.status === 401 || error.status === 403);
 
@@ -80,7 +86,10 @@ export function createClient(options: ClientOptions): InterruptorClient {
   const baseUrl = options.baseUrl.replace(/\/+$/, '');
   const doFetch = options.fetch ?? globalThis.fetch.bind(globalThis);
   const streaming = options.streaming ?? true;
-  const pollIntervalMs = options.pollIntervalMs ?? 30_000;
+  const pollIntervalMs =
+    options.pollIntervalMs && options.pollIntervalMs > 0
+      ? Math.min(options.pollIntervalMs, MAX_TIMER_MS)
+      : DEFAULT_POLL_MS;
   const headers = { 'X-SDK-Key': options.sdkKey };
   const shutdown = new AbortController();
   const changeListeners = new Set<(keys: string[]) => void>();
@@ -214,7 +223,7 @@ export function createClient(options: ClientOptions): InterruptorClient {
         return;
       }
       lastSyncFailed = true;
-      schedule(connected ? retryDelay : Math.min(retryDelay, pollIntervalMs));
+      schedule(jitter(connected ? retryDelay : Math.min(retryDelay, pollIntervalMs)));
       retryDelay = Math.min(retryDelay * 2, MAX_BACKOFF_MS);
     } finally {
       syncing = false;
@@ -245,8 +254,13 @@ export function createClient(options: ClientOptions): InterruptorClient {
           headers: { ...headers, Accept: 'text/event-stream' },
           signal: limit.signal,
         });
-        if (!response.ok || !response.body) {
-          throw new InterruptorError(`Stream request failed with status ${response.status}`, response.status);
+        const type = response.headers.get('Content-Type');
+        if (!response.ok || !response.body || !type?.startsWith('text/event-stream')) {
+          void response.body?.cancel().catch(() => undefined);
+          throw new InterruptorError(
+            `Stream request failed with status ${response.status} and content type ${type}`,
+            response.status,
+          );
         }
         await readSseStream(
           response.body,
@@ -275,7 +289,7 @@ export function createClient(options: ClientOptions): InterruptorClient {
       }
       if (closed) return;
       if (syncTimer === undefined && !syncing) schedule(pollIntervalMs);
-      await wait(backoff);
+      await wait(jitter(backoff));
       backoff = Math.min(backoff * 2, MAX_BACKOFF_MS);
     }
   }

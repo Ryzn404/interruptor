@@ -9,12 +9,15 @@ let client: InterruptorClient | undefined;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  // Sem sorteio, as esperas são exatas. O sorteio tem o próprio teste.
+  vi.spyOn(Math, 'random').mockReturnValue(1);
 });
 
 afterEach(() => {
   client?.close();
   client = undefined;
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 function start(server: ReturnType<typeof fakeServer>, options: { streaming?: boolean; pollIntervalMs?: number } = {}) {
@@ -336,6 +339,57 @@ describe('createClient', () => {
     await advanceWithPings(server, 60_000);
     expect(server.count(RULESET)).toBe(rulesetCalls);
     expect(c.getRuleset()?.version).toBe(1);
+  });
+
+  it('sorteia a espera entre metade e o total, para os clientes não voltarem todos juntos', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const server = fakeServer(ruleset(1, []));
+    const c = start(server);
+    await c.ready();
+    await settle();
+
+    server.state.streamStatus = 503;
+    server.state.rulesetStatus = 503;
+    server.state.streams[0]?.end();
+    await settle();
+    await vi.advanceTimersByTimeAsync(499);
+    expect(server.count(STREAM)).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(server.count(STREAM)).toBe(2);
+    await settle();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(server.count(STREAM)).toBe(3);
+  });
+
+  it('um stream que responde outra coisa (a página de um proxy) conta como falha, com backoff', async () => {
+    const server = fakeServer(ruleset(1, []));
+    server.state.streamType = 'text/html';
+    const c = start(server);
+    const errors: Error[] = [];
+    c.on('error', (error) => errors.push(error));
+    await c.ready();
+    await settle();
+
+    expect(errors[0]?.message).toContain('text/html');
+    expect(server.state.streams[0]?.aborted).toBe(true);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await settle();
+    expect(server.count(STREAM)).toBe(2);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await settle();
+    expect(server.count(STREAM)).toBe(2);
+  });
+
+  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])('pollIntervalMs %s não vira uma rajada de requisições', async (pollIntervalMs) => {
+    const server = fakeServer(ruleset(1, []));
+    const c = start(server, { streaming: false, pollIntervalMs });
+    await c.ready();
+
+    for (let i = 0; i < 20; i++) {
+      await vi.advanceTimersByTimeAsync(100);
+      await settle(2);
+    }
+    expect(server.count(RULESET)).toBeLessThanOrEqual(3);
   });
 
   it('close() aborta o stream e para os timers', async () => {
