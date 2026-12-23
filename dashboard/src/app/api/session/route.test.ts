@@ -20,7 +20,10 @@ beforeEach(() => {
   jar.set.mockClear();
   jar.delete.mockClear();
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 
 describe("/api/session", () => {
   it("login grava o token em cookie httpOnly", async () => {
@@ -38,6 +41,16 @@ describe("/api/session", () => {
       "jwt-123",
       expect.objectContaining({ httpOnly: true, sameSite: "lax", path: "/", expires: new Date("2030-01-01T00:00:00Z") }),
     );
+  });
+
+  it("INTERRUPTOR_API_URL com barra no fim não vira erro de senha", async () => {
+    vi.stubEnv("INTERRUPTOR_API_URL", "http://api.test/");
+    vi.resetModules();
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({}, { status: 401 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const route = await import("./route");
+    await route.POST(new Request("http://painel.local/api/session", { method: "POST", headers: { "content-type": "application/json" }, body: credentials }));
+    expect(fetchMock.mock.calls[0][0]).toBe("http://api.test/api/auth/login");
   });
 
   it("credencial errada devolve 401 e não grava cookie", async () => {
