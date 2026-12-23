@@ -1,5 +1,6 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import LoginPage from "./page";
 
@@ -46,6 +47,14 @@ describe("login", () => {
   it("um caminho disfarçado de outro site continua no painel", async () => {
     await login(`?next=${encodeURIComponent("/.//golpe.test")}`, json(200, {}));
     await waitFor(() => expect(replace).toHaveBeenCalledWith("http://painel.test//golpe.test"));
+  });
+
+  it("antes de o JavaScript assumir a página não dá para enviar: a senha iria para o endereço", () => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.innerHTML = renderToString(<LoginPage />);
+    expect(screen.getByRole<HTMLButtonElement>("button").disabled).toBe(true);
+    render(<LoginPage />, { container, hydrate: true });
+    expect(screen.getByRole<HTMLButtonElement>("button").disabled).toBe(false);
   });
 
   it("o teclado do celular não estraga o usuário", async () => {

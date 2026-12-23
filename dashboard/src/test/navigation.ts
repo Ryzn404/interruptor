@@ -15,6 +15,7 @@ export function useSearchParams() {
       return () => listeners.delete(listener);
     },
     () => window.location.search,
+    () => "",
   );
   return new URLSearchParams(search);
 }
