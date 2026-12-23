@@ -3,10 +3,10 @@ import type { ComponentProps } from "react";
 type Variant = "primary" | "secondary" | "danger" | "ghost";
 
 const styles: Record<Variant, string> = {
-  primary: "bg-emerald-700 text-white hover:bg-emerald-800 off:bg-emerald-700/50",
+  primary: "border border-transparent bg-emerald-700 text-white hover:bg-emerald-800 off:bg-emerald-700/50",
   secondary: "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 off:text-slate-400",
-  danger: "bg-red-700 text-white hover:bg-red-800 off:bg-red-700/50",
-  ghost: "text-slate-700 hover:bg-slate-100 off:text-slate-400",
+  danger: "border border-transparent bg-red-700 text-white hover:bg-red-800 off:bg-red-700/50",
+  ghost: "border border-transparent text-slate-700 hover:bg-slate-100 off:text-slate-400",
 };
 
 interface ButtonProps extends ComponentProps<"button"> {
