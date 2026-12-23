@@ -4,20 +4,21 @@ import { useState } from "react";
 import { Button } from "./Button";
 
 export function CopyButton({ text, label = "Copiar" }: { text: string; label?: string }) {
-  const [copied, setCopied] = useState(false);
+  const [result, setResult] = useState<string | null>(null);
   return (
     <Button
+      aria-live="polite"
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text);
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
+          setResult("Copiado");
         } catch {
-          setCopied(false);
+          setResult("Não foi possível copiar");
         }
+        setTimeout(() => setResult(null), 1500);
       }}
     >
-      {copied ? "Copiado" : label}
+      {result ?? label}
     </Button>
   );
 }
