@@ -32,4 +32,8 @@ public interface EnvironmentRepository extends JpaRepository<Environment, Long> 
 
     @Query("select e.rulesetVersion from Environment e where e.id = :id")
     long currentVersion(@Param("id") long id);
+
+    /** Vazio se a chave foi trocada ou o ambiente, apagado. */
+    @Query("select e.rulesetVersion from Environment e where e.id = :id and e.sdkKey = :sdkKey")
+    Optional<Long> currentVersion(@Param("id") long id, @Param("sdkKey") String sdkKey);
 }

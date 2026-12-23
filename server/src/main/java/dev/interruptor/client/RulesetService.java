@@ -1,5 +1,6 @@
 package dev.interruptor.client;
 
+import dev.interruptor.common.UnauthorizedException;
 import dev.interruptor.evaluation.EvaluationResult;
 import dev.interruptor.evaluation.Evaluator;
 import dev.interruptor.evaluation.FlagDefinition;
@@ -32,8 +33,10 @@ public class RulesetService {
         this.configs = configs;
     }
 
-    public long currentVersion(long environmentId) {
-        return environments.currentVersion(environmentId);
+    /** Confere a chave de novo: ela pode ter sido trocada entre a autenticação e esta leitura. */
+    public long currentVersion(SdkPrincipal sdk) {
+        return environments.currentVersion(sdk.environmentId(), sdk.sdkKey())
+                .orElseThrow(() -> new UnauthorizedException(SdkKeyAuthenticationFilter.INVALID_KEY));
     }
 
     /**
@@ -47,7 +50,7 @@ public class RulesetService {
 
     /** Sem {@code flagKeys}, avalia todas as flags do ambiente. */
     public Evaluation evaluate(SdkPrincipal sdk, Map<String, ?> context, List<String> flagKeys) {
-        long version = currentVersion(sdk.environmentId());
+        long version = currentVersion(sdk);
         Map<String, FlagDefinition> flags = definitions(sdk.environmentId());
         Collection<String> keys = flagKeys == null ? flags.keySet() : flagKeys;
         Map<String, EvaluationResult> results = new LinkedHashMap<>();

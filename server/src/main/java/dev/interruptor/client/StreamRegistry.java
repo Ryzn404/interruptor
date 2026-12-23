@@ -1,6 +1,5 @@
 package dev.interruptor.client;
 
-import dev.interruptor.projects.EnvironmentRepository;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
@@ -9,6 +8,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.SmartLifecycle;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -20,26 +20,48 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  * comentário a cada 20 s para a conexão não cair por ociosidade (e para descobrir quem já saiu) e
  * fecha os streams de um ambiente quando a chave dele deixa de valer.
  *
+ * <p>Ao desligar, fecha todos antes de o servidor web esperar as requisições em andamento: um stream
+ * nunca termina sozinho e seguraria o desligamento até o limite de 30 s.
+ *
  * <p>Os avisos rodam depois do commit, na thread de quem fez a mudança: falha num stream nunca pode
  * virar erro na resposta da API admin, por isso todo envio engole e registra a própria exceção.
  */
 @Component
-public class StreamRegistry {
+public class StreamRegistry implements SmartLifecycle {
 
     private static final Logger log = LoggerFactory.getLogger(StreamRegistry.class);
 
     private final Map<Long, Set<SseEmitter>> streams = new ConcurrentHashMap<>();
-    private final EnvironmentRepository environments;
+    private final RulesetService rulesets;
+    private volatile boolean running;
 
-    public StreamRegistry(EnvironmentRepository environments) {
-        this.environments = environments;
+    public StreamRegistry(RulesetService rulesets) {
+        this.rulesets = rulesets;
+    }
+
+    @Override
+    public void start() {
+        running = true;
+    }
+
+    @Override
+    public void stop() {
+        running = false;
+        List.copyOf(streams.keySet()).forEach(this::closeAll);
+    }
+
+    @Override
+    public boolean isRunning() {
+        return running;
     }
 
     /**
      * Registra antes de ler a versão: uma mudança que entre no meio chega pelo aviso, então o cliente
-     * nunca fica parado numa versão velha. Avisos repetidos ou fora de ordem o SDK já ignora.
+     * nunca fica parado numa versão velha. Avisos repetidos ou fora de ordem o SDK já ignora. O mesmo
+     * vale para a chave: trocada antes da leitura, dá 401; depois, o aviso já encontra este stream.
      */
-    public SseEmitter open(long environmentId) {
+    public SseEmitter open(SdkPrincipal sdk) {
+        long environmentId = sdk.environmentId();
         SseEmitter emitter = new SseEmitter(0L);
         streams.compute(environmentId, (id, group) -> {
             Set<SseEmitter> emitters = group == null ? ConcurrentHashMap.newKeySet() : group;
@@ -50,7 +72,8 @@ public class StreamRegistry {
         emitter.onTimeout(() -> remove(environmentId, emitter));
         emitter.onError(e -> remove(environmentId, emitter));
         try {
-            sendVersion(environmentId, emitter, environments.currentVersion(environmentId));
+            sendVersion(environmentId, emitter, rulesets.currentVersion(sdk));
+            if (!running) closeAll(environmentId);
         } catch (RuntimeException e) {
             remove(environmentId, emitter);
             throw e;
@@ -74,13 +97,17 @@ public class StreamRegistry {
     /** O SDK recebe o fim do stream, reconecta e leva 401 com a chave antiga. */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onAccessRevoked(SdkAccessRevokedEvent event) {
-        Set<SseEmitter> group = streams.remove(event.environmentId());
+        closeAll(event.environmentId());
+    }
+
+    private void closeAll(long environmentId) {
+        Set<SseEmitter> group = streams.remove(environmentId);
         if (group == null) return;
         for (SseEmitter emitter : group) {
             try {
                 emitter.complete();
             } catch (RuntimeException e) {
-                log.debug("Stream do ambiente {} já estava fechado", event.environmentId(), e);
+                log.debug("Stream do ambiente {} já estava fechado", environmentId, e);
             }
         }
     }

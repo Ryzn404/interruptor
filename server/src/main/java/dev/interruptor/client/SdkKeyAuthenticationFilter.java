@@ -22,6 +22,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class SdkKeyAuthenticationFilter extends OncePerRequestFilter {
 
     public static final String HEADER = "X-SDK-Key";
+    static final String INVALID_KEY = "A chave enviada em X-SDK-Key não existe ou foi trocada. Copie a chave atual no painel.";
 
     private final EnvironmentRepository environments;
     private final SecurityContextHolderStrategy contexts = SecurityContextHolder.getContextHolderStrategy();
@@ -37,7 +38,7 @@ public class SdkKeyAuthenticationFilter extends OncePerRequestFilter {
         if (key != null && !key.isBlank()) {
             environments.findBySdkKey(key).ifPresent(environment -> {
                 var principal = new SdkPrincipal(environment.getId(), environment.getProject().getKey(),
-                        environment.getKey());
+                        environment.getKey(), key);
                 SecurityContext context = contexts.createEmptyContext();
                 context.setAuthentication(new PreAuthenticatedAuthenticationToken(principal, null,
                         List.of(new SimpleGrantedAuthority("ROLE_SDK"))));
