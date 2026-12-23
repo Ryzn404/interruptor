@@ -110,9 +110,9 @@ The server and the SDK implement the same engine, each in its own language. To m
 - Projects: `/api/admin/projects`.
 - Environments: `/api/admin/projects/{project}/environments`, plus `POST .../environments/{env}/sdk-key` to rotate the key.
 - Flags: `/api/admin/projects/{project}/flags`, plus `PATCH .../flags/{flag}/environments/{env}`.
-- Audit: `/api/admin/projects/{project}/audit?flagKey=&page=&size=`.
+- Audit: `/api/admin/projects/{project}/audit?flagKey=&before=&size=`, where `before` is the `id` of the last event seen. `/api/admin/audit`, ADMIN only, shows everything, including deleted projects and created users.
 - Users: `/api/admin/users`, ADMIN only.
-- GET requires ADMIN or VIEWER, and changes require ADMIN. Errors are returned as `application/problem+json`, with messages in Portuguese.
+- GET requires ADMIN or VIEWER, and changes require ADMIN. Errors are returned as `application/problem+json`, with messages in Portuguese, and an unknown or wrongly typed field returns 400 naming it.
 
 ## Using the SDK
 
@@ -164,7 +164,7 @@ cd server && ./mvnw test
 npm test
 ```
 
-CI (GitHub Actions) has 3 jobs: server; Node (build, lint, typecheck and tests); and Docker (starts the compose stack with PostgreSQL, then checks health and login).
+CI (GitHub Actions) has 3 jobs: server; Node (build, lint, typecheck and tests); and Docker (starts the compose stack with PostgreSQL and checks health, login, simultaneous creations, rules and audit).
 
 ## Decisions and trade-offs
 
@@ -177,8 +177,8 @@ CI (GitHub Actions) has 3 jobs: server; Node (build, lint, typecheck and tests);
 7. **JWT in an httpOnly cookie behind a Next proxy.** The token never reaches browser JavaScript. The proxy only forwards `admin/*` and `auth/me`, and `SameSite=Lax` protects mutations against CSRF.
 8. **H2 in dev and tests, PostgreSQL in prod, with the same Flyway migrations.** No Testcontainers, because the development machine has no Docker. CI starts the compose stack with PostgreSQL to validate the migrations and the JPA mapping.
 9. **In-memory streams and a synchronous notification on the commit thread.** Simple and correct for a single instance. With several replicas, each one only notifies its own clients. The next step would be PostgreSQL LISTEN/NOTIFY or Redis pub/sub.
-10. **Audit in the same transaction** (`Propagation.MANDATORY`). No change to a flag, environment or key goes unrecorded, and a PATCH with no effect creates neither a version nor an audit entry. Limit: the audit log is per project. Deleting a project deletes its history too, and creating a user is not audited; a global log is a next step.
-11. **PATCH with a row lock** (`SELECT ... FOR UPDATE`). Two admins changing the same flag at once do not overwrite each other: the second one waits and starts from the first one's result. Cost: the second response takes a little longer.
+10. **Audit in the same transaction** (`Propagation.MANDATORY`). No change goes unrecorded, and saving without changing anything creates neither a version nor an audit entry. Each entry stores the project key, with no foreign key, so the history outlives the project. Cost: a project recreated with the same key also shows the history of the old one.
+11. **One change at a time per project.** Every change starts by locking the project row (`SELECT ... FOR UPDATE`). Two admins on the same flag do not overwrite each other, a flag created together with an environment exists in it, and the same key created twice returns 409. Cost: simultaneous changes to the same project wait their turn. Reads take no lock.
 12. **No default profile.** Only `./mvnw spring-boot:run` turns on the dev profile. The jar without a profile refuses to start instead of running with the development secret and password.
 
 ## Deploy
@@ -214,8 +214,7 @@ npm run start -w dashboard
 
 - Key and ruleset caching, with event-based invalidation.
 - Notification across replicas.
-- A global audit log, covering project deletion and user creation.
-- Edge cases: 409 (not 500) for simultaneous creation of the same key, a size limit for rules, jitter in the SDK reconnect, and streams closed on shutdown.
+- Global audit log in the dashboard (the API already exists).
 - Per-flag evaluation metrics.
 - Java SDK, since the engine already exists in the server.
 - Users screen in the dashboard (the API already exists).
