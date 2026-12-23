@@ -102,6 +102,13 @@ describe("RulesEditor", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Adicionar regra" }));
   });
 
+  it("adicionar regra leva o foco para o atributo dela, e abrir a página não rouba o foco", async () => {
+    render(<Host initial={[{ attribute: "country", operator: "equals", values: ["BR"] }]} />);
+    expect(document.activeElement).toBe(document.body);
+    await userEvent.click(screen.getByRole("button", { name: "Adicionar regra" }));
+    expect(document.activeElement).toBe(screen.getAllByLabelText("Atributo")[1]);
+  });
+
   it("cada regra é um grupo com nome, para saber de qual são os campos", () => {
     render(<Host initial={["pro", "free"].map((plan) => ({ attribute: "plan", operator: "equals", values: [plan] }))} />);
     const second = within(screen.getByRole("group", { name: "Regra 2" }));
