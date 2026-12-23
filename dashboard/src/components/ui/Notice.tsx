@@ -13,3 +13,20 @@ export function Loading({ label = "Carregando…" }: { label?: string }) {
     </p>
   );
 }
+
+export function WarningNote({ children }: { children: React.ReactNode }) {
+  return (
+    <div role="status" className="flex flex-col items-start rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+      {children}
+    </div>
+  );
+}
+
+/** Só dá para apagar todos os ambientes pela API, mas aí a página não pode ficar em branco. */
+export function NoEnvironments() {
+  return (
+    <p className="rounded-lg border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-600">
+      Este projeto não tem ambientes. Crie um pela API para usar as flags.
+    </p>
+  );
+}

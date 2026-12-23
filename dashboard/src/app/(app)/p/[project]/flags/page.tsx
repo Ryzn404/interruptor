@@ -4,26 +4,28 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { useFlags, useProjects } from "@/lib/api";
-import { useCanWrite } from "@/lib/hooks";
+import { useCanWrite, useEnvChoice } from "@/lib/hooks";
 import { FlagToggle } from "@/components/flags/FlagToggle";
 import { NewFlagDialog } from "@/components/flags/NewFlagDialog";
 import { Button, inputClass } from "@/components/ui/Button";
 import { EnvTabs } from "@/components/ui/EnvTabs";
-import { ErrorNote, Loading } from "@/components/ui/Notice";
+import { ErrorNote, Loading, NoEnvironments } from "@/components/ui/Notice";
+
+/** "Promoção" e "promocao" são a mesma busca. */
+const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 export default function FlagsPage() {
   const { project } = useParams<{ project: string }>();
   const { data: projects, error: projectsError } = useProjects();
   const { data: flags, error } = useFlags(project);
   const canWrite = useCanWrite();
-  const [envChoice, setEnvChoice] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
 
   const environments = projects?.find((p) => p.key === project)?.environments ?? [];
-  const env = envChoice ?? environments[0]?.key;
-  const term = query.trim().toLowerCase();
-  const visible = (flags ?? []).filter((f) => !term || f.key.includes(term) || f.name.toLowerCase().includes(term));
+  const { env, query: envQuery, choose } = useEnvChoice(environments);
+  const term = fold(query.trim());
+  const visible = (flags ?? []).filter((f) => f.key.includes(term) || fold(f.name).includes(term));
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
@@ -34,7 +36,8 @@ export default function FlagsPage() {
         </Button>
       </div>
 
-      {environments.length > 0 && env && <EnvTabs environments={environments} value={env} onChange={setEnvChoice} />}
+      {env && <EnvTabs environments={environments} value={env.key} onChange={choose} />}
+      {projects && !env && <NoEnvironments />}
 
       <div>
         <label htmlFor="busca" className="sr-only">
@@ -55,12 +58,12 @@ export default function FlagsPage() {
       {env && visible.length > 0 && (
         <ul className="divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-white">
           {visible.map((flag) => {
-            const config = flag.environments[env];
+            const config = flag.environments[env.key];
             return (
               <li key={flag.key} className="flex items-center justify-between gap-4 px-4 py-3">
-                <div className="min-w-0">
+                <div className="min-w-0 wrap-anywhere">
                   <Link
-                    href={`/p/${project}/flags/${flag.key}`}
+                    href={`/p/${project}/flags/${flag.key}${envQuery}`}
                     className="font-medium text-slate-900 hover:underline focus-visible:outline-2 focus-visible:outline-emerald-600"
                   >
                     {flag.name}
@@ -75,7 +78,7 @@ export default function FlagsPage() {
                     </p>
                   )}
                 </div>
-                {config && <FlagToggle key={env} project={project} flag={flag} env={env} canWrite={canWrite} />}
+                {config && <FlagToggle key={env.key} project={project} flag={flag} env={env} canWrite={canWrite} />}
               </li>
             );
           })}

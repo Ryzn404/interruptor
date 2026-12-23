@@ -21,3 +21,11 @@ export function describeChange(version: number, changedKeys: string[], first: bo
 }
 
 export const randomUser = () => `usuario-${Math.floor(Math.random() * 9000) + 1000}`;
+
+/** O SDK fala inglês com quem programa; aqui contamos o que isso quer dizer para quem está na tela. */
+export function describeError(error: Error): string {
+  const status = "status" in error ? error.status : undefined;
+  if (status === 401) return "A chave de SDK deste ambiente não vale mais. Buscando a nova.";
+  if (typeof status === "number") return `O servidor respondeu com erro ${status}. Tentando de novo.`;
+  return "Sem conexão com o servidor. Tentando de novo.";
+}

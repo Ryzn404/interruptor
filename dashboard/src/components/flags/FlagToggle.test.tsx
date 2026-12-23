@@ -19,7 +19,7 @@ const flag: Flag = {
 function Host({ canWrite = true }: { canWrite?: boolean }) {
   const { data } = useFlags("loja");
   if (!data) return <p>carregando</p>;
-  return <FlagToggle project="loja" flag={data[0]} env="production" canWrite={canWrite} />;
+  return <FlagToggle project="loja" flag={data[0]} env={{ key: "production", name: "Produção" }} canWrite={canWrite} />;
 }
 
 function renderHost(canWrite = true) {

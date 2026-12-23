@@ -4,9 +4,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Flag, FlagConfig } from "@/lib/types";
 import FlagPage from "./page";
 
-vi.mock("next/navigation", () => ({
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", async () => ({
+  ...(await import("@/test/navigation")),
   useParams: () => ({ project: "loja", flag: "a" }),
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push }),
 }));
 
 const cfg = (o: Partial<FlagConfig> = {}): FlagConfig => ({
@@ -22,24 +24,41 @@ const mk = (production: Partial<FlagConfig>): Flag => ({
   name: "Flag A",
   description: "",
   createdAt: "2026-01-01T00:00:00Z",
-  environments: { production: cfg(production) },
+  environments: { development: cfg({ rolloutPercentage: 7 }), production: cfg(production) },
 });
-const project = { key: "loja", name: "Loja", createdAt: "2026-01-01T00:00:00Z", environments: [{ key: "production", name: "Produção" }] };
+const project = { key: "loja", name: "Loja", createdAt: "2026-01-01T00:00:00Z", environments: [{ key: "production", name: "Produção" }, { key: "development", name: "Desenvolvimento" }] };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-function backend(server: { config: Partial<FlagConfig> }, opts: { projectsFail?: boolean } = {}) {
+interface Options {
+  projectsFail?: boolean;
+  flagsFail?: boolean;
+  /** Segura a resposta do PATCH até o teste liberar. */
+  patchGate?: Promise<void>;
+  deletes?: number;
+}
+
+function backend(server: { config: Partial<FlagConfig> }, opts: Options = {}) {
   const bodies: Record<string, unknown>[] = [];
+  let deleted = false;
   vi.stubGlobal(
     "fetch",
-    vi.fn((url: string, init?: RequestInit) => {
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "DELETE") {
+        opts.deletes = (opts.deletes ?? 0) + 1;
+        const status = deleted ? 404 : 204;
+        deleted = true;
+        return status === 204 ? new Response(null, { status }) : json(404, { detail: "Flag a não encontrada no projeto loja." });
+      }
       if (init?.method === "PATCH") {
+        await opts.patchGate;
         bodies.push(JSON.parse(String(init.body)));
         server.config = { ...server.config, ...JSON.parse(String(init.body)) };
         return Promise.resolve(json(200, mk(server.config)));
       }
       if (url.endsWith("auth/me")) return Promise.resolve(json(200, { username: "admin", role: "ADMIN" }));
       if (url.endsWith("admin/projects")) return Promise.resolve(opts.projectsFail ? json(500, { detail: "boom" }) : json(200, [project]));
-      return Promise.resolve(json(200, [mk(server.config)]));
+      if (opts.flagsFail) return Promise.resolve(json(502, { detail: "fora do ar" }));
+      return Promise.resolve(json(200, deleted ? [] : [mk(server.config)]));
     }),
   );
   return bodies;
@@ -68,6 +87,8 @@ const refocus = async () => {
 
 afterEach(() => {
   cleanup();
+  push.mockClear();
+  window.history.replaceState(null, "", "/");
   vi.unstubAllGlobals();
 });
 
@@ -115,5 +136,84 @@ describe("página da flag", () => {
     backend({ config: {} }, { projectsFail: true });
     await mount();
     expect(screen.getByRole("alert").textContent).toBe("Não foi possível carregar os projetos.");
+  });
+
+  it("o que foi editado enquanto salvava continua na tela e pode ser salvo depois", async () => {
+    let release!: () => void;
+    const bodies = backend({ config: {} }, { patchGate: new Promise((r) => (release = r)) });
+    await mount();
+    fireEvent.change(screen.getByRole("slider"), { target: { value: "40" } });
+    fireEvent.click(saveButton());
+    fireEvent.click(screen.getByRole("checkbox"));
+
+    release();
+    await settle();
+
+    expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(saveButton());
+    await settle();
+    expect(bodies).toEqual([{ rolloutPercentage: 40 }, { defaultValue: true }]);
+    expect(saveButton().disabled).toBe(true);
+  });
+
+  it("uma falha passageira do servidor não apaga o que estava sendo editado", async () => {
+    const opts: Options = {};
+    backend({ config: {} }, opts);
+    await mount();
+    fireEvent.change(screen.getByRole("slider"), { target: { value: "40" } });
+
+    opts.flagsFail = true;
+    await refocus();
+    expect(slider()).toBe("40");
+    expect(screen.getByRole("alert").textContent).toContain("Não foi possível");
+    opts.flagsFail = false;
+    await refocus();
+
+    expect(slider()).toBe("40");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("avisa quando outra pessoa mudou o mesmo campo que está sendo editado", async () => {
+    const server = { config: { rolloutPercentage: 10 } };
+    backend(server);
+    await mount();
+    fireEvent.change(screen.getByRole("slider"), { target: { value: "40" } });
+    expect(screen.queryByText(/mudou enquanto você editava/)).toBeNull();
+
+    server.config = { rolloutPercentage: 80 };
+    await refocus();
+    expect(screen.getByText(/O rollout mudou enquanto você editava/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Descartar minha edição" }));
+
+    expect(slider()).toBe("80");
+    expect(screen.queryByText(/mudou enquanto você editava/)).toBeNull();
+  });
+
+  it("abre no ambiente do endereço e guarda a troca nele", async () => {
+    window.history.replaceState(null, "", "/?env=development");
+    backend({ config: { rolloutPercentage: 80 } });
+    await mount();
+    expect(slider()).toBe("7");
+
+    fireEvent.click(screen.getByRole("button", { name: "Produção" }));
+    expect(slider()).toBe("80");
+    expect(window.location.search).toBe("?env=production");
+    expect(screen.getByRole("link", { name: "← Flags" }).getAttribute("href")).toBe("/p/loja/flags?env=production");
+  });
+
+  it("clique duplo em Apagar manda um pedido só e volta para a lista sem mostrar erro", async () => {
+    const opts: Options = {};
+    backend({ config: {} }, opts);
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Apagar flag" }));
+    const confirm = screen.getByText("Apagar");
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    await settle();
+
+    expect(opts.deletes).toBe(1);
+    expect(push).toHaveBeenCalledWith("/p/loja/flags?env=production");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("Flag não encontrada.")).toBeNull();
   });
 });

@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { useParams, usePathname, useRouter } from "next/navigation";
+import { Suspense, useState } from "react";
+import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMe, useProjects } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/Notice";
@@ -14,13 +14,34 @@ const SECTIONS = [
   { slug: "playground", label: "Playground" },
 ];
 
+/** Num Suspense: a página inicial é gerada no build, quando ainda não há endereço para ler. */
+function SectionLinks({ project, section }: { project: string; section: string }) {
+  const env = useSearchParams().get("env");
+  return SECTIONS.map((s) => {
+    const active = section === s.slug;
+    return (
+      <Link
+        key={s.slug}
+        href={`/p/${project}/${s.slug}${env ? `?env=${encodeURIComponent(env)}` : ""}`}
+        aria-current={active ? "page" : undefined}
+        className={`whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-emerald-600 ${
+          active ? "bg-emerald-50 text-emerald-900" : "text-slate-700 hover:bg-slate-100"
+        }`}
+      >
+        {s.label}
+      </Link>
+    );
+  });
+}
+
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const params = useParams<{ project?: string }>();
   const pathname = usePathname();
   const router = useRouter();
   const { data: me } = useMe();
   const { data: projects } = useProjects();
-  const project = params.project ?? projects?.[0]?.key;
+  const unknown = params.project !== undefined && projects !== undefined && !projects.some((p) => p.key === params.project);
+  const project = unknown ? undefined : (params.project ?? projects?.[0]?.key);
   const section = pathname.split("/")[3] ?? "flags";
 
   const [logoutError, setLogoutError] = useState(false);
@@ -56,6 +77,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             disabled={!projects?.length}
             className="mt-1 block w-full rounded-md border border-slate-300 bg-white px-2 py-2 text-sm focus-visible:outline-2 focus-visible:outline-emerald-600"
           >
+            {unknown && <option value="">Escolha um projeto</option>}
             {projects?.map((p) => (
               <option key={p.key} value={p.key}>
                 {p.name}
@@ -64,22 +86,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </select>
         </div>
         <nav aria-label="Principal" className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-col">
-          {project &&
-            SECTIONS.map((s) => {
-              const active = section === s.slug;
-              return (
-                <Link
-                  key={s.slug}
-                  href={`/p/${project}/${s.slug}`}
-                  aria-current={active ? "page" : undefined}
-                  className={`whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-emerald-600 ${
-                    active ? "bg-emerald-50 text-emerald-900" : "text-slate-700 hover:bg-slate-100"
-                  }`}
-                >
-                  {s.label}
-                </Link>
-              );
-            })}
+          {project && (
+            <Suspense>
+              <SectionLinks project={project} section={section} />
+            </Suspense>
+          )}
         </nav>
         <div className="flex items-center justify-between gap-2 border-t border-slate-200 px-5 py-3 md:mt-auto">
           <div className="min-w-0 text-sm">
@@ -98,7 +109,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </div>
         )}
       </aside>
-      <main className="min-w-0 flex-1 p-4 md:p-8">{children}</main>
+      <main className="min-w-0 flex-1 p-4 md:p-8">
+        {unknown ? <p className="text-sm text-slate-700">Projeto não encontrado. Escolha outro no menu.</p> : children}
+      </main>
     </div>
   );
 }
