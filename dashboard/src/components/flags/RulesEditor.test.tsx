@@ -75,6 +75,25 @@ describe("RulesEditor", () => {
     ]);
   });
 
+  it("aceita a vírgula decimal do teclado brasileiro em maior e menor que", async () => {
+    render(<Host initial={[{ attribute: "nota", operator: "greaterThan", values: ["4"] }]} />);
+    await userEvent.type(screen.getByLabelText("Valores"), ",5");
+    expect(out()[0].values).toEqual(["4.5"]);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("um valor com vírgula continua inteiro ao editar os valores da regra", async () => {
+    render(<Host initial={[{ attribute: "city", operator: "in", values: ["São Paulo, SP"] }]} />);
+    await userEvent.type(screen.getByLabelText("Valores"), ", Recife");
+    expect(out()[0].values).toEqual(["São Paulo, SP", "Recife"]);
+  });
+
+  it("remover a última regra leva o foco para Adicionar regra", async () => {
+    render(<Host initial={[{ attribute: "plan", operator: "equals", values: ["pro"] }]} />);
+    await userEvent.click(screen.getByRole("button", { name: "Remover regra 1" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Adicionar regra" }));
+  });
+
   it("mostra a mensagem do rollout quando não há regras", () => {
     render(<Host />);
     expect(screen.getByText("Sem regras, o rollout vale para todos os usuários.")).toBeTruthy();
