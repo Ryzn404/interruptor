@@ -1,5 +1,6 @@
 package dev.interruptor.security;
 
+import dev.interruptor.common.ApiExceptionHandler;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -22,20 +23,19 @@ public class ProblemResponses {
     }
 
     public AuthenticationEntryPoint unauthorized() {
-        return (request, response, e) -> write(response, HttpStatus.UNAUTHORIZED, "Não autenticado",
+        return (request, response, e) -> write(response, HttpStatus.UNAUTHORIZED,
                 "Faça login ou envie uma credencial válida.", request.getRequestURI());
     }
 
     public AccessDeniedHandler forbidden() {
-        return (request, response, e) -> write(response, HttpStatus.FORBIDDEN, "Acesso negado",
+        return (request, response, e) -> write(response, HttpStatus.FORBIDDEN,
                 "Seu papel não permite esta ação.", request.getRequestURI());
     }
 
-    public void write(HttpServletResponse response, HttpStatus status, String title, String detail, String instance)
-            throws IOException {
+    public void write(HttpServletResponse response, HttpStatus status, String detail, String instance) throws IOException {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("type", "about:blank");
-        body.put("title", title);
+        body.put("title", ApiExceptionHandler.title(status));
         body.put("status", status.value());
         body.put("detail", detail);
         body.put("instance", instance);

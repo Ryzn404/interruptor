@@ -13,6 +13,9 @@ final class RuleValidator {
 
     static final int MAX_RULES = 20;
     static final int MAX_VALUES = 100;
+    static final int MAX_VALUE_LENGTH = 255;
+    /** Folga para caber também na auditoria, que guarda as regras junto com o resto da configuração. */
+    static final int MAX_JSON_LENGTH = 60_000;
     private static final Pattern NUMERIC = Pattern.compile("-?\\d+(\\.\\d+)?");
 
     private RuleValidator() {}
@@ -25,6 +28,9 @@ final class RuleValidator {
         if (rules.size() > MAX_RULES) throw new BadRequestException("Use no máximo " + MAX_RULES + " regras por flag.");
         for (int i = 0; i < rules.size(); i++) {
             validate(rules.get(i), "Regra " + (i + 1) + ": ");
+        }
+        if (RuleListConverter.toJson(rules).length() > MAX_JSON_LENGTH) {
+            throw new BadRequestException("As regras desta flag passam de 60.000 caracteres no total. Use menos valores.");
         }
     }
 
@@ -41,6 +47,9 @@ final class RuleValidator {
         if (values == null || values.isEmpty()) throw new BadRequestException(prefix + "informe pelo menos um valor.");
         if (values.size() > MAX_VALUES) throw new BadRequestException(prefix + "use no máximo " + MAX_VALUES + " valores.");
         if (values.stream().anyMatch(Objects::isNull)) throw new BadRequestException(prefix + "valores não podem ser nulos.");
+        if (values.stream().anyMatch(value -> value.length() > MAX_VALUE_LENGTH)) {
+            throw new BadRequestException(prefix + "cada valor pode ter até " + MAX_VALUE_LENGTH + " caracteres.");
+        }
         Operator op = operator.get();
         boolean singleValue = op == Operator.EQUALS || op == Operator.GREATER_THAN || op == Operator.LESS_THAN;
         if (singleValue && values.size() != 1) throw new BadRequestException(prefix + op.json() + " aceita exatamente um valor.");
