@@ -1,6 +1,6 @@
 "use client";
 
-import { inputClass, Button } from "@/components/ui/Button";
+import { Button, exactText, inputClass } from "@/components/ui/Button";
 import { randomUser } from "@/lib/playground";
 import type { EnvironmentSummary } from "@/lib/types";
 
@@ -34,7 +34,7 @@ export function ContextPanel({ environments, env, onEnvChange, value, onChange }
       <div className="sm:col-span-2">
         <label htmlFor="pg-user" className={label}>userKey</label>
         <div className="mt-1 flex gap-2">
-          <input id="pg-user" value={value.userKey} onChange={(e) => onChange({ ...value, userKey: e.target.value })} className={`${inputClass} min-w-0 flex-1`} />
+          <input id="pg-user" {...exactText} value={value.userKey} onChange={(e) => onChange({ ...value, userKey: e.target.value })} className={`${inputClass} min-w-0 flex-1`} />
           <Button className="shrink-0 whitespace-nowrap" onClick={() => onChange({ ...value, userKey: randomUser() })}>Sortear</Button>
         </div>
       </div>

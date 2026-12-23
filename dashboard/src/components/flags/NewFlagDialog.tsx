@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useSWRConfig } from "swr";
 import { createFlag, flagsKey } from "@/lib/api";
 import { errorMessage } from "@/lib/flag-mutations";
-import { Button, inputClass } from "@/components/ui/Button";
+import { Button, exactText, inputClass } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { ErrorNote } from "@/components/ui/Notice";
 
@@ -44,6 +44,7 @@ export function NewFlagDialog({ project, open, onClose }: { project: string; ope
             id="flag-key"
             name="key"
             required
+            {...exactText}
             maxLength={64}
             pattern="[a-z0-9]+(-[a-z0-9]+)*"
             title="Letras minúsculas, números e hífens, como novo-checkout"

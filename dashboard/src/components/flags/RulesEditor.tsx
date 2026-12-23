@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Button, inputClass } from "@/components/ui/Button";
+import { Button, exactText, inputClass } from "@/components/ui/Button";
 import { formatValues, OPERATORS, parseValues, validateRule } from "@/lib/rules";
 import type { Rule } from "@/lib/types";
 
@@ -53,6 +53,7 @@ export function RulesEditor({ rules, onChange, disabled }: { rules: Rule[]; onCh
               <label className="text-xs font-medium text-slate-700">
                 Atributo
                 <input
+                  {...exactText}
                   className={`${inputClass} mt-1`}
                   value={row.attribute}
                   disabled={disabled}
@@ -78,6 +79,7 @@ export function RulesEditor({ rules, onChange, disabled }: { rules: Rule[]; onCh
               <label className="text-xs font-medium text-slate-700">
                 Valores
                 <input
+                  {...exactText}
                   className={`${inputClass} mt-1`}
                   value={row.text}
                   disabled={disabled}

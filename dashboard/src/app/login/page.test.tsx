@@ -8,11 +8,11 @@ vi.mock("next/navigation", () => import("@/test/navigation"));
 const replace = vi.fn();
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-async function login(search: string, response: Response) {
+async function login(search: string, response: Response, username = "ana") {
   vi.stubGlobal("location", { origin: "http://painel.test", search, replace });
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
   render(<LoginPage />);
-  await userEvent.type(screen.getByLabelText("Usuário"), "ana");
+  await userEvent.type(screen.getByLabelText("Usuário"), username);
   await userEvent.type(screen.getByLabelText("Senha"), "segredo");
   await userEvent.click(screen.getByRole("button", { name: "Entrar" }));
 }
@@ -46,6 +46,12 @@ describe("login", () => {
   it("um caminho disfarçado de outro site continua no painel", async () => {
     await login(`?next=${encodeURIComponent("/.//golpe.test")}`, json(200, {}));
     await waitFor(() => expect(replace).toHaveBeenCalledWith("http://painel.test//golpe.test"));
+  });
+
+  it("o teclado do celular não estraga o usuário", async () => {
+    await login("", json(200, {}), "ana ");
+    expect(screen.getByLabelText("Usuário").getAttribute("autocapitalize")).toBe("none");
+    expect(JSON.parse(vi.mocked(fetch).mock.calls[0][1]?.body as string)).toEqual({ username: "ana", password: "segredo" });
   });
 
   it("mostra o motivo que o servidor deu", async () => {
