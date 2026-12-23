@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Botão desligado das duas formas: `disabled` e `aria-disabled` (o que guarda o foco). */
+@custom-variant off (&:is(:disabled, [aria-disabled="true"]));
+
 :root {
   color-scheme: light;
 }

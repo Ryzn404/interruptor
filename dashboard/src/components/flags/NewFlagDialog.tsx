@@ -68,7 +68,7 @@ export function NewFlagDialog({ project, open, onClose }: { project: string; ope
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>Cancelar</Button>
-          <Button type="submit" variant="primary" disabled={busy}>
+          <Button type="submit" variant="primary" inactive={busy}>
             {busy ? "Criando…" : "Criar flag"}
           </Button>
         </div>

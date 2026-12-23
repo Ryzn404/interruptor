@@ -122,7 +122,7 @@ export default function FlagPage() {
         )}
         <div className="mt-5 flex justify-end gap-2">
           <Button onClick={() => setConfirmDelete(false)}>Cancelar</Button>
-          <Button variant="danger" onClick={remove} disabled={deleting}>
+          <Button variant="danger" onClick={remove} inactive={deleting}>
             Apagar
           </Button>
         </div>
@@ -260,7 +260,7 @@ function ConfigEditor({ project, flag, env, config, canWrite, draft, setDraft }:
         </WarningNote>
       )}
       <div className="flex items-center gap-3">
-        <Button variant="primary" disabled={!canWrite || busy || !dirty || validation !== null} onClick={save}>
+        <Button variant="primary" disabled={!canWrite} inactive={busy || !dirty || validation !== null} onClick={save}>
           {busy ? "Salvando…" : "Salvar"}
         </Button>
         {saved && !dirty && (

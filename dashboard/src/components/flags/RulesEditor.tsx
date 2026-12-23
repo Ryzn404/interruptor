@@ -99,7 +99,7 @@ export function RulesEditor({ rules, onChange, disabled }: { rules: Rule[]; onCh
           </div>
         );
       })}
-      <Button ref={addButton} disabled={disabled || rows.length >= 20} onClick={() => update([...rows, { attribute: "", operator: "equals", text: "", values: [] }])}>
+      <Button ref={addButton} disabled={disabled} inactive={rows.length >= 20} onClick={() => update([...rows, { attribute: "", operator: "equals", text: "", values: [] }])}>
         Adicionar regra
       </Button>
       <p className="text-xs text-slate-600">Separe vários valores por vírgula e ponha entre aspas o valor que tiver vírgula. Todas as regras precisam bater (E).</p>

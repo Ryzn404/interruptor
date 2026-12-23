@@ -3,22 +3,32 @@ import type { ComponentProps } from "react";
 type Variant = "primary" | "secondary" | "danger" | "ghost";
 
 const styles: Record<Variant, string> = {
-  primary: "bg-emerald-700 text-white hover:bg-emerald-800 disabled:bg-emerald-700/50",
-  secondary: "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 disabled:text-slate-400",
-  danger: "bg-red-700 text-white hover:bg-red-800 disabled:bg-red-700/50",
-  ghost: "text-slate-700 hover:bg-slate-100 disabled:text-slate-400",
+  primary: "bg-emerald-700 text-white hover:bg-emerald-800 off:bg-emerald-700/50",
+  secondary: "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 off:text-slate-400",
+  danger: "bg-red-700 text-white hover:bg-red-800 off:bg-red-700/50",
+  ghost: "text-slate-700 hover:bg-slate-100 off:text-slate-400",
 };
+
+interface ButtonProps extends ComponentProps<"button"> {
+  variant?: Variant;
+  /** Para o botão que está em uso (salvando, nada a salvar): com `disabled`, o foco do teclado iria para o começo da página. */
+  inactive?: boolean;
+}
 
 export function Button({
   variant = "secondary",
   className = "",
   type = "button",
+  inactive = false,
+  onClick,
   ...props
-}: ComponentProps<"button"> & { variant?: Variant }) {
+}: ButtonProps) {
   return (
     <button
       type={type}
-      className={`inline-flex items-center justify-center rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:cursor-not-allowed ${styles[variant]} ${className}`}
+      aria-disabled={inactive || undefined}
+      onClick={inactive ? (event) => event.preventDefault() : onClick}
+      className={`inline-flex items-center justify-center rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 off:cursor-not-allowed ${styles[variant]} ${className}`}
       {...props}
     />
   );
