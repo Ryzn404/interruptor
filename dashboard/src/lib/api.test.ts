@@ -37,11 +37,11 @@ describe("apiFetch", () => {
     expect(error.detail).toMatch(/erro/i);
   });
 
-  it("redireciona para /login em 401", async () => {
+  it("em 401 vai para o login, que volta para a página atual", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(respond(401, { detail: "Token inválido." })));
     const assign = vi.fn();
-    vi.stubGlobal("location", { assign });
+    vi.stubGlobal("location", { assign, pathname: "/p/loja/flags", search: "?env=staging" });
     await expect(apiFetch("auth/me")).rejects.toBeInstanceOf(ApiError);
-    expect(assign).toHaveBeenCalledWith("/login");
+    expect(assign).toHaveBeenCalledWith("/login?next=%2Fp%2Floja%2Fflags%3Fenv%3Dstaging");
   });
 });
