@@ -60,7 +60,8 @@ export default function LoginPage() {
             <Welcome />
           </Suspense>
         </p>
-        <form onSubmit={submit} className="mt-6 space-y-4">
+        {/* post: se o navegador enviar o formulário sem o JavaScript, a senha não vai para o endereço. */}
+        <form method="post" onSubmit={submit} className="mt-6 space-y-4">
           <div>
             <label htmlFor="username" className="text-sm font-medium text-slate-700">
               Usuário
@@ -74,8 +75,8 @@ export default function LoginPage() {
             <input id="password" name="password" type="password" autoComplete="current-password" required className={`${inputClass} mt-1`} />
           </div>
           {error && <ErrorNote>{error}</ErrorNote>}
-          {/* Antes de o JavaScript chegar, o navegador mesmo enviaria o formulário, com a senha no endereço. */}
-          <Button type="submit" variant="primary" disabled={!hydrated} inactive={busy} className="w-full">
+          {/* Desligado até o JavaScript chegar. Sem o autoComplete, o Firefox devolve o botão ligado ao recarregar. */}
+          <Button type="submit" variant="primary" disabled={!hydrated} inactive={busy} className="w-full" {...{ autoComplete: "off" }}>
             {busy ? "Entrando…" : "Entrar"}
           </Button>
         </form>
