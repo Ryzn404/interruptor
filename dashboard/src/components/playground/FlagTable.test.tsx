@@ -42,6 +42,12 @@ describe("FlagTable", () => {
     expect(screen.queryByText(/bucket/)).toBeNull();
   });
 
+  it("a tabela rola pelo teclado quando não cabe na tela", () => {
+    const rs = ruleset(1, [flag("a")]);
+    render(<FlagTable client={memoryClient(rs).client} ruleset={rs} context={{ userKey: "u" }} />);
+    expect(screen.getByRole("region", { name: "Tabela de flags" }).tabIndex).toBe(0);
+  });
+
   it("antes do ruleset mostra Carregando", () => {
     const { client } = memoryClient();
     render(<FlagTable client={client} ruleset={undefined} context={{ userKey: "u" }} />);

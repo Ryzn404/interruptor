@@ -2,6 +2,7 @@
 
 import { buildSnippet, maskKey } from "@/lib/snippet";
 import { CopyButton } from "@/components/ui/CopyButton";
+import { ScrollArea } from "@/components/ui/ScrollArea";
 
 interface SnippetBlockProps {
   kind: "node" | "react";
@@ -17,9 +18,11 @@ export function SnippetBlock({ kind, sdkKey, baseUrl, flagKey, revealed }: Snipp
   const shown = revealed ? real : buildSnippet(kind, { sdkKey: maskKey(sdkKey), baseUrl, flagKey });
   return (
     <>
-      <pre className="overflow-x-auto rounded-md bg-slate-900 p-4 text-xs leading-relaxed text-slate-100">
-        <code>{shown}</code>
-      </pre>
+      <ScrollArea label="Código de exemplo" className="rounded-md bg-slate-900">
+        <pre className="w-max min-w-full p-4 text-xs leading-relaxed text-slate-100">
+          <code>{shown}</code>
+        </pre>
+      </ScrollArea>
       <CopyButton text={real} label="Copiar código" />
     </>
   );
