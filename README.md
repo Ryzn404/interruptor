@@ -21,7 +21,7 @@ O Interruptor resolve isso com um servidor que guarda as regras, um SDK que aval
 
 ## O que tem aqui
 
-- **Servidor Java 21 + Spring Boot 4.2.** API admin com JWT e papéis ADMIN e VIEWER, auditoria de cada mudança e API de cliente com chave de SDK, ETag e SSE.
+- **Servidor Java 21 + Spring Boot 4.2.** API admin com JWT, papéis ADMIN e VIEWER e limite de senhas erradas, auditoria de cada mudança e API de cliente com chave de SDK, ETag e SSE.
 - **SDK TypeScript `interruptor-sdk`.** Avalia localmente e recebe mudanças por SSE, com polling + ETag de reserva. Funciona em Node e no navegador, tem o hook React `useFlag` e sai em ESM + CJS (tsup). Está pronto para o npm, mas não foi publicado.
 - **Painel Next.js 16 + Tailwind.** Flags por ambiente com interruptores otimistas, editor de regras e rollout, linha do tempo de auditoria, chaves de SDK com trecho de código e um Playground.
 - **`conformance/cases.json`.** As suítes Java e TypeScript rodam exatamente os mesmos casos. Se as duas linguagens discordarem, o CI quebra.
@@ -105,7 +105,7 @@ O `ConformanceTest` (JUnit, `@TestFactory`) e o `conformance.test.ts` (Vitest) l
 
 **Admin**, com JWT:
 
-- Login: `POST /api/auth/login` e `GET /api/auth/me`.
+- Login: `POST /api/auth/login` e `GET /api/auth/me`. Senhas erradas demais dão 429 com `Retry-After`.
 - Projetos: `/api/admin/projects`.
 - Ambientes: `/api/admin/projects/{projeto}/environments`, mais `POST .../environments/{env}/sdk-key` para girar a chave.
 - Flags: `/api/admin/projects/{projeto}/flags`, mais `PATCH .../flags/{flag}/environments/{env}`.
@@ -155,9 +155,9 @@ O que acontece por baixo, em `sdk-js/src/client.ts`:
 
 | Parte | Testes | Ferramentas |
 |---|---|---|
-| Servidor | 160 | JUnit 5, AssertJ, MockMvc, H2 |
+| Servidor | 183 | JUnit 5, AssertJ, MockMvc, H2 |
 | SDK | 110 | Vitest, fetch falso e timers falsos |
-| Painel | 167 | Vitest + Testing Library |
+| Painel | 172 | Vitest + Testing Library |
 
 ```bash
 cd server && ./mvnw test
@@ -180,6 +180,7 @@ O CI (GitHub Actions) tem 3 jobs: servidor; Node (lint, typecheck, testes, build
 10. **Auditoria na mesma transação** (`Propagation.MANDATORY`). Nenhuma mudança fica sem registro, e salvar sem mudar nada não gera versão nem auditoria. Cada evento guarda a chave do projeto, sem chave estrangeira, então o histórico sobrevive à exclusão. Custo: um projeto recriado com a mesma chave mostra também o histórico do antigo.
 11. **Uma mudança por vez em cada projeto.** Toda mudança começa travando a linha do projeto (`SELECT ... FOR UPDATE`). Dois admins na mesma flag não se sobrescrevem, uma flag criada junto com um ambiente existe nele, e a mesma chave criada duas vezes dá 409. Custo: mudanças simultâneas no mesmo projeto esperam a vez. As leituras não travam.
 12. **Sem profile padrão.** Só o `./mvnw spring-boot:run` ativa o profile dev. O jar sem profile recusa subir, em vez de rodar com o segredo e a senha de desenvolvimento.
+13. **Limite de senhas erradas por usuário e por endereço.** Em 15 minutos, cada endereço erra até 5 vezes a senha de um usuário, e todos os endereços somados erram até 50. Depois a API responde 429 com o tempo de espera, igual para usuário que não existe. Cada senha em conferência ocupa uma vaga, então pedidos simultâneos não passam do limite. O navegador que já entrou na conta fica fora da soma: quem ataca de muitos endereços não tranca o dono. No login pelo painel, o servidor só acredita no endereço do visitante com um segredo em comum, porque qualquer um escreve um `X-Forwarded-For`. Custo: a contagem fica em memória, como os streams, e recomeça quando o servidor reinicia.
 
 ## Deploy
 
@@ -192,6 +193,8 @@ Nada foi publicado, e estes passos não foram testados em nenhum provedor. Ficam
 - `INTERRUPTOR_JWT_SECRET`: 32+ bytes aleatórios
 - `INTERRUPTOR_ADMIN_USERNAME`: opcional, padrão `admin`
 - `INTERRUPTOR_ADMIN_PASSWORD`
+- `INTERRUPTOR_PROXY_SECRET`: opcional, o mesmo valor do painel (abaixo)
+- `SERVER_FORWARD_HEADERS_STRATEGY=native`: opcional, só atrás de um proxy. O limite de login passa a ver o endereço de quem chama a API, e não o do proxy
 - `PORT`: opcional
 
 O Flyway cria as tabelas na primeira subida, e o admin nasce das variáveis.
@@ -207,6 +210,7 @@ npm run start -w dashboard
 
 - `INTERRUPTOR_API_URL`: URL do servidor, usada pelo proxy no lado do servidor do Next.
 - `NEXT_PUBLIC_INTERRUPTOR_API_URL`: URL pública do servidor, usada pelo Playground no navegador.
+- `INTERRUPTOR_PROXY_SECRET`: opcional, 32+ caracteres aleatórios, o mesmo valor no servidor. Defina só se um proxy na frente do painel escrever o endereço do visitante no fim de `X-Forwarded-For`. Sem ele, o limite de senhas erradas conta os visitantes do painel como um só endereço.
 
 Sirva o painel por HTTPS: em produção o cookie da sessão é `Secure`, e fora do localhost o navegador não o guarda em HTTP.
 
@@ -216,7 +220,6 @@ Sirva o painel por HTTPS: em produção o cookie da sessão é `Secure`, e fora 
 
 - Cache de chaves e do ruleset, com invalidação por evento.
 - Aviso entre réplicas.
-- Limite de tentativas no login.
 - Auditoria global no painel (a API já existe).
 - Métricas de avaliação por flag.
 - SDK Java, já que o motor existe no servidor.

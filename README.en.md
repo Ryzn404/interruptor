@@ -21,7 +21,7 @@ Interruptor does this with a server that stores the rules, an SDK that evaluates
 
 ## What is in here
 
-- **Java 21 + Spring Boot 4.2 server.** Admin API with JWT and ADMIN and VIEWER roles, an audit log of every change, and a client API with SDK key, ETag and SSE.
+- **Java 21 + Spring Boot 4.2 server.** Admin API with JWT, ADMIN and VIEWER roles and a limit on wrong passwords, an audit log of every change, and a client API with SDK key, ETag and SSE.
 - **TypeScript SDK `interruptor-sdk`.** Evaluates locally and receives changes over SSE, with polling + ETag as a fallback. Works in Node and in the browser, ships a `useFlag` React hook, and builds to ESM + CJS (tsup). Ready for npm, not published.
 - **Next.js 16 + Tailwind dashboard.** Per-environment flags with optimistic toggles, a rules and rollout editor, an audit timeline, SDK keys with a code snippet, and a Playground.
 - **`conformance/cases.json`.** The Java and TypeScript suites run exactly the same cases. If the two languages disagree, CI fails.
@@ -107,7 +107,7 @@ The server and the SDK implement the same engine, each in its own language. To m
 
 **Admin**, with JWT:
 
-- Login: `POST /api/auth/login` and `GET /api/auth/me`.
+- Login: `POST /api/auth/login` and `GET /api/auth/me`. Too many wrong passwords return 429 with `Retry-After`.
 - Projects: `/api/admin/projects`.
 - Environments: `/api/admin/projects/{project}/environments`, plus `POST .../environments/{env}/sdk-key` to rotate the key.
 - Flags: `/api/admin/projects/{project}/flags`, plus `PATCH .../flags/{flag}/environments/{env}`.
@@ -157,9 +157,9 @@ What happens underneath, in `sdk-js/src/client.ts`:
 
 | Part | Tests | Tools |
 |---|---|---|
-| Server | 160 | JUnit 5, AssertJ, MockMvc, H2 |
+| Server | 183 | JUnit 5, AssertJ, MockMvc, H2 |
 | SDK | 110 | Vitest, fake fetch and fake timers |
-| Dashboard | 167 | Vitest + Testing Library |
+| Dashboard | 172 | Vitest + Testing Library |
 
 ```bash
 cd server && ./mvnw test
@@ -182,6 +182,7 @@ CI (GitHub Actions) has 3 jobs: server; Node (lint, typecheck, tests, build and 
 10. **Audit in the same transaction** (`Propagation.MANDATORY`). No change goes unrecorded, and saving without changing anything creates neither a version nor an audit entry. Each entry stores the project key, with no foreign key, so the history outlives the project. Cost: a project recreated with the same key also shows the history of the old one.
 11. **One change at a time per project.** Every change starts by locking the project row (`SELECT ... FOR UPDATE`). Two admins on the same flag do not overwrite each other, a flag created together with an environment exists in it, and the same key created twice returns 409. Cost: simultaneous changes to the same project wait their turn. Reads take no lock.
 12. **No default profile.** Only `./mvnw spring-boot:run` turns on the dev profile. The jar without a profile refuses to start instead of running with the development secret and password.
+13. **A limit on wrong passwords per user and per address.** In 15 minutes, each address gets up to 5 wrong passwords for a user, and all addresses together get up to 50. After that the API answers 429 with the time to wait, the same for a user that does not exist. Each password being checked takes up a slot, so simultaneous requests cannot get past the limit. A browser that has already logged in to the account is left out of the total: an attack from many addresses does not lock the owner out. For logins through the dashboard, the server only believes the visitor's address when both share a secret, because anyone can write an `X-Forwarded-For`. Cost: the count lives in memory, like the streams, and starts over when the server restarts.
 
 ## Deploy
 
@@ -194,6 +195,8 @@ Nothing has been published, and these steps have not been tested on any provider
 - `INTERRUPTOR_JWT_SECRET`: 32+ random bytes
 - `INTERRUPTOR_ADMIN_USERNAME`: optional, defaults to `admin`
 - `INTERRUPTOR_ADMIN_PASSWORD`
+- `INTERRUPTOR_PROXY_SECRET`: optional, same value as in the dashboard (below)
+- `SERVER_FORWARD_HEADERS_STRATEGY=native`: optional, only behind a proxy. The login limit then sees the address of whoever calls the API, not the proxy's
 - `PORT`: optional
 
 Flyway creates the tables on first start, and the admin user is created from the variables.
@@ -209,6 +212,7 @@ npm run start -w dashboard
 
 - `INTERRUPTOR_API_URL`: the server URL, used by the proxy on the Next server side.
 - `NEXT_PUBLIC_INTERRUPTOR_API_URL`: the public server URL, used by the Playground in the browser.
+- `INTERRUPTOR_PROXY_SECRET`: optional, 32+ random characters, same value on the server. Set it only if a proxy in front of the dashboard writes the visitor's address at the end of `X-Forwarded-For`. Without it, the limit on wrong passwords counts all dashboard visitors as one address.
 
 Serve the dashboard over HTTPS: in production the session cookie is `Secure`, and outside localhost browsers do not keep it over plain HTTP.
 
@@ -218,7 +222,6 @@ Serve the dashboard over HTTPS: in production the session cookie is `Secure`, an
 
 - Key and ruleset caching, with event-based invalidation.
 - Notification across replicas.
-- Login attempt limit.
 - Global audit log in the dashboard (the API already exists).
 - Per-flag evaluation metrics.
 - Java SDK, since the engine already exists in the server.
