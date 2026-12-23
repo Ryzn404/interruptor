@@ -2,7 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { Button, inputClass } from "@/components/ui/Button";
+import { Button, exactText, inputClass } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/Notice";
 import { readDetail } from "@/lib/api";
 import { pageAfterLogin } from "@/lib/next-page";
@@ -27,7 +27,8 @@ export default function LoginPage() {
       const response = await fetch("/api/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: form.get("username"), password: form.get("password") }),
+        // O teclado do celular põe um espaço depois da palavra sugerida.
+        body: JSON.stringify({ username: String(form.get("username")).trim(), password: form.get("password") }),
       });
       if (response.ok) {
         // Recarga completa, para limpar o cache do SWR, e sem deixar o login no Voltar do navegador.
@@ -58,7 +59,7 @@ export default function LoginPage() {
             <label htmlFor="username" className="text-sm font-medium text-slate-700">
               Usuário
             </label>
-            <input id="username" name="username" autoComplete="username" required className={`${inputClass} mt-1`} />
+            <input id="username" name="username" autoComplete="username" required {...exactText} className={`${inputClass} mt-1`} />
           </div>
           <div>
             <label htmlFor="password" className="text-sm font-medium text-slate-700">

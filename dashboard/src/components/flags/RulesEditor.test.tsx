@@ -28,6 +28,14 @@ describe("RulesEditor", () => {
     expect(out()[0].operator).toBe("equals");
   });
 
+  it("o teclado do celular não muda maiúsculas nem corrige: a regra compara letra por letra", () => {
+    render(<Host initial={[{ attribute: "country", operator: "equals", values: ["BR"] }]} />);
+    for (const label of ["Atributo", "Valores"]) {
+      const input = screen.getByLabelText(label);
+      expect(["autocapitalize", "autocorrect", "spellcheck"].map((name) => input.getAttribute(name))).toEqual(["none", "off", "false"]);
+    }
+  });
+
   it("troca o operador e separa valores por vírgula", async () => {
     render(<Host />);
     await userEvent.click(screen.getByRole("button", { name: "Adicionar regra" }));
