@@ -16,7 +16,11 @@ class RuleListConverter implements AttributeConverter<List<Rule>, String> {
 
     @Override
     public String convertToDatabaseColumn(List<Rule> rules) {
-        return JSON.writeValueAsString(rules == null ? List.of() : rules);
+        return toJson(rules == null ? List.of() : rules);
+    }
+
+    static String toJson(List<Rule> rules) {
+        return JSON.writeValueAsString(rules);
     }
 
     @Override

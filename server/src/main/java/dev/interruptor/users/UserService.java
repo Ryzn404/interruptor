@@ -1,6 +1,8 @@
 package dev.interruptor.users;
 
+import dev.interruptor.common.BadRequestException;
 import dev.interruptor.common.ConflictException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -12,6 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class UserService implements UserDetailsService {
+
+    /** O bcrypt só usa os primeiros 72 bytes; letra com acento ocupa 2 e emoji, 4. */
+    private static final int MAX_PASSWORD_BYTES = 72;
 
     private final AppUserRepository users;
     private final PasswordEncoder passwordEncoder;
@@ -36,6 +41,9 @@ public class UserService implements UserDetailsService {
     public AppUser create(String username, String rawPassword, Role role) {
         if (users.existsByUsername(username)) {
             throw new ConflictException("Já existe um usuário com o nome " + username + ".");
+        }
+        if (rawPassword.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+            throw new BadRequestException("password: passa de 72 bytes (letra com acento conta 2 e emoji, 4). Use uma senha menor.");
         }
         return users.save(new AppUser(username, passwordEncoder.encode(rawPassword), role));
     }
