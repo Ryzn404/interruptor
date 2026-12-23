@@ -110,7 +110,7 @@ describe("página da flag", () => {
     server.config = { rolloutPercentage: 10 };
     await refocus();
     expect(slider()).toBe("10");
-    expect(saveButton().disabled).toBe(true);
+    expect([saveButton().disabled, saveButton().getAttribute("aria-disabled")]).toEqual([false, "true"]);
 
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(saveButton());
@@ -161,7 +161,7 @@ describe("página da flag", () => {
     fireEvent.click(saveButton());
     await settle();
     expect(bodies).toEqual([{ rolloutPercentage: 40 }, { defaultValue: true }]);
-    expect(saveButton().disabled).toBe(true);
+    expect([saveButton().disabled, saveButton().getAttribute("aria-disabled")]).toEqual([false, "true"]);
   });
 
   it("uma falha passageira do servidor não apaga o que estava sendo editado", async () => {
@@ -233,7 +233,7 @@ describe("página da flag", () => {
     fireEvent.change(screen.getByRole("slider"), { target: { value: "70" } });
     fireEvent.click(screen.getByRole("button", { name: "Desenvolvimento" }));
     expect(slider()).toBe("7");
-    expect(saveButton().disabled).toBe(true);
+    expect([saveButton().disabled, saveButton().getAttribute("aria-disabled")]).toEqual([false, "true"]);
 
     fireEvent.click(screen.getByRole("button", { name: "Produção (edição não salva)" }));
     expect(slider()).toBe("70");

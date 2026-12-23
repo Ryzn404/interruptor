@@ -76,7 +76,7 @@ export default function AuditPage() {
       </ol>
       {error && <ErrorNote>Não foi possível carregar a auditoria.</ErrorNote>}
       {hasMore && (
-        <Button onClick={loadMore} disabled={loadingMore}>
+        <Button onClick={loadMore} inactive={loadingMore}>
           {loadingMore ? "Carregando…" : "Carregar mais"}
         </Button>
       )}

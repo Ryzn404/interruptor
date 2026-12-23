@@ -68,7 +68,7 @@ export default function LoginPage() {
             <input id="password" name="password" type="password" autoComplete="current-password" required className={`${inputClass} mt-1`} />
           </div>
           {error && <ErrorNote>{error}</ErrorNote>}
-          <Button type="submit" variant="primary" disabled={busy} className="w-full">
+          <Button type="submit" variant="primary" inactive={busy} className="w-full">
             {busy ? "Entrando…" : "Entrar"}
           </Button>
         </form>

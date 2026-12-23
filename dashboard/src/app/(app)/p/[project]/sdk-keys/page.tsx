@@ -142,7 +142,7 @@ function KeyPanel({ project, env }: { project: string; env: Environment }) {
         )}
         <div className="mt-5 flex justify-end gap-2">
           <Button onClick={() => setConfirm(false)}>Cancelar</Button>
-          <Button variant="danger" onClick={rotate} disabled={rotating}>
+          <Button variant="danger" onClick={rotate} inactive={rotating}>
             Girar chave
           </Button>
         </div>
