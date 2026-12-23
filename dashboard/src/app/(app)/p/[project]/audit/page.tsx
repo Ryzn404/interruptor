@@ -38,7 +38,6 @@ export default function AuditPage() {
         </div>
       </div>
 
-      {error && <ErrorNote>Não foi possível carregar a auditoria.</ErrorNote>}
       {!loaded && !error && <Loading />}
       {loaded && items.length === 0 && (
         <p className="rounded-lg border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-600">Nenhum evento registrado.</p>
@@ -75,6 +74,7 @@ export default function AuditPage() {
           );
         })}
       </ol>
+      {error && <ErrorNote>Não foi possível carregar a auditoria.</ErrorNote>}
       {hasMore && (
         <Button onClick={loadMore} disabled={loadingMore}>
           {loadingMore ? "Carregando…" : "Carregar mais"}

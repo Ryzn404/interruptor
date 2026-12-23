@@ -20,12 +20,13 @@ const event = (id: number, flagKey: string) => ({
 const flagStub = (key: string) => ({ key, name: `Flag ${key}`, description: "", createdAt: "2026-01-01T00:00:00Z", environments: {} });
 
 /** Duas por página, do mais novo para o mais antigo, como o servidor; o filtro por flag tem um evento só. */
-function backend(events = [event(3, "f3"), event(2, "f2"), event(1, "f1")]) {
+function backend(events = [event(3, "f3"), event(2, "f2"), event(1, "f1")], fail: { more?: boolean } = {}) {
   const fetchMock = vi.fn((url: string) => {
     const parsed = new URL(url, "http://painel.local");
     if (parsed.pathname.endsWith("/audit")) {
       if (parsed.searchParams.get("flagKey")) return Promise.resolve(json({ items: [event(9, "x")], hasMore: false }));
       const before = Number(parsed.searchParams.get("before") ?? Infinity);
+      if (fail.more && before !== Infinity) return Promise.resolve(new Response("{}", { status: 502 }));
       const older = events.filter((e) => e.id < before);
       return Promise.resolve(json({ items: older.slice(0, 2), hasMore: older.length > 2 }));
     }
@@ -65,6 +66,24 @@ describe("página de auditoria", () => {
     expect(await screen.findByText(/criou a flag f1/)).toBeTruthy();
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
     expect(screen.queryByRole("button", { name: "Carregar mais" })).toBeNull();
+  });
+
+  it("se carregar mais falha, o aviso fica junto do botão, e clicar de novo continua", async () => {
+    const fail = { more: true };
+    backend(undefined, fail);
+    await mount();
+    const more = () => screen.getByRole("button", { name: "Carregar mais" });
+    await userEvent.click(more());
+    const alert = await screen.findByRole("alert");
+    expect(screen.getByRole("list").compareDocumentPosition(alert)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(has(/criou a flag f3/)).toBe(true);
+    await userEvent.click(more());
+
+    fail.more = false;
+    await userEvent.click(more());
+    expect(await screen.findByText(/criou a flag f1/)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
   });
 
   it("um evento novo entre uma página e outra não repete nem esconde os antigos", async () => {
