@@ -156,8 +156,8 @@ O que acontece por baixo, em `sdk-js/src/client.ts`:
 | Parte | Testes | Ferramentas |
 |---|---|---|
 | Servidor | 160 | JUnit 5, AssertJ, MockMvc, H2 |
-| SDK | 109 | Vitest, fetch falso e timers falsos |
-| Painel | 156 | Vitest + Testing Library |
+| SDK | 110 | Vitest, fetch falso e timers falsos |
+| Painel | 167 | Vitest + Testing Library |
 
 ```bash
 cd server && ./mvnw test
@@ -216,6 +216,7 @@ Sirva o painel por HTTPS: em produção o cookie da sessão é `Secure`, e fora 
 
 - Cache de chaves e do ruleset, com invalidação por evento.
 - Aviso entre réplicas.
+- Limite de tentativas no login.
 - Auditoria global no painel (a API já existe).
 - Métricas de avaliação por flag.
 - SDK Java, já que o motor existe no servidor.

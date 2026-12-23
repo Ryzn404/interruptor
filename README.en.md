@@ -158,8 +158,8 @@ What happens underneath, in `sdk-js/src/client.ts`:
 | Part | Tests | Tools |
 |---|---|---|
 | Server | 160 | JUnit 5, AssertJ, MockMvc, H2 |
-| SDK | 109 | Vitest, fake fetch and fake timers |
-| Dashboard | 156 | Vitest + Testing Library |
+| SDK | 110 | Vitest, fake fetch and fake timers |
+| Dashboard | 167 | Vitest + Testing Library |
 
 ```bash
 cd server && ./mvnw test
@@ -218,6 +218,7 @@ Serve the dashboard over HTTPS: in production the session cookie is `Secure`, an
 
 - Key and ruleset caching, with event-based invalidation.
 - Notification across replicas.
+- Login attempt limit.
 - Global audit log in the dashboard (the API already exists).
 - Per-flag evaluation metrics.
 - Java SDK, since the engine already exists in the server.
