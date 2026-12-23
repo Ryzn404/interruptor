@@ -12,6 +12,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
@@ -85,7 +86,8 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.CONFLICT, "Outra mudança estava em andamento. Tente de novo.");
     }
 
-    @ExceptionHandler(Exception.class)
+    /** O Spring Security trata o banco fora do ar como erro de autenticação, mas a senha não tem culpa. */
+    @ExceptionHandler({Exception.class, AuthenticationServiceException.class})
     ResponseEntity<ProblemDetail> unexpected(Exception e) {
         // Quem saiu no meio da resposta (um stream fechado, por exemplo) não tem a quem responder.
         if (DisconnectedClientHelper.isClientDisconnectedException(e)) return null;
