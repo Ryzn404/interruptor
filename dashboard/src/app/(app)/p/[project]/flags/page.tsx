@@ -60,8 +60,8 @@ export default function FlagsPage() {
           {visible.map((flag) => {
             const config = flag.environments[env.key];
             return (
-              <li key={flag.key} className="flex items-center justify-between gap-4 px-4 py-3">
-                <div className="min-w-0 wrap-anywhere">
+              <li key={flag.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+                <div className="min-w-0 flex-1 wrap-anywhere">
                   <Link
                     href={`/p/${project}/flags/${flag.key}${envQuery}`}
                     className="font-medium text-slate-900 hover:underline focus-visible:outline-2 focus-visible:outline-emerald-600"

@@ -14,6 +14,7 @@ interface FlagToggleProps {
   canWrite: boolean;
 }
 
+/** Vai numa linha `flex flex-wrap`: o erro ocupa a linha de baixo inteira, sem espremer o nome da flag. */
 export function FlagToggle({ project, flag, env, canWrite }: FlagToggleProps) {
   const { mutate } = useSWRConfig();
   const [error, setError] = useState<string | null>(null);
@@ -35,9 +36,13 @@ export function FlagToggle({ project, flag, env, canWrite }: FlagToggleProps) {
   }
 
   return (
-    <div className="flex flex-col items-end gap-1">
+    <>
       <Switch checked={enabled} onChange={change} disabled={!canWrite} busy={busy} label={`${flag.name} em ${env.name}`} />
-      {error && <ErrorNote>{error}</ErrorNote>}
-    </div>
+      {error && (
+        <div className="basis-full">
+          <ErrorNote>{error}</ErrorNote>
+        </div>
+      )}
+    </>
   );
 }
