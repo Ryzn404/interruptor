@@ -25,13 +25,18 @@ describe("proxy /api/backend", () => {
     const response = await call("admin", "projects");
 
     expect(response.status).toBe(200);
+    // As respostas trazem chaves de SDK.
+    expect(response.headers.get("cache-control")).toBe("no-store");
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("http://localhost:8080/api/admin/projects");
+    expect(init.signal).toBeInstanceOf(AbortSignal);
     expect((init.headers as Record<string, string>).Authorization).toBe("Bearer token-do-admin");
   });
 
   it.each([
     ["fora da lista", ["actuator", "env"]],
+    ["do SDK", ["client", "ruleset"]],
+    ["do login", ["auth", "login"]],
     ["com ..", ["admin", "..", "client", "ruleset"]],
     ["com / decodificada dentro de um segmento", ["admin/../../actuator", "env"]],
   ])("devolve 404 sem chamar a API para caminho %s", async (_, segments) => {
@@ -81,8 +86,11 @@ describe("proxy /api/backend", () => {
     expect(setCookie).toMatch(/Max-Age=0|Expires=Thu, 01 Jan 1970/i);
   });
 
-  it("vira 502 quando a API não responde", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed")));
+  it.each([
+    ["não responde", () => Promise.reject(new TypeError("fetch failed"))],
+    ["cai no meio da resposta", () => Promise.resolve(new Response(new ReadableStream({ start: (c) => c.error(new TypeError("terminated")) })))],
+  ])("vira 502 quando a API %s", async (_, answer) => {
+    vi.stubGlobal("fetch", vi.fn(answer));
 
     const response = await call("admin", "projects");
 
