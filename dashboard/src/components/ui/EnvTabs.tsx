@@ -2,7 +2,15 @@
 
 import type { EnvironmentSummary } from "@/lib/types";
 
-export function EnvTabs({ environments, value, onChange }: { environments: EnvironmentSummary[]; value: string; onChange: (key: string) => void }) {
+interface EnvTabsProps {
+  environments: EnvironmentSummary[];
+  value: string;
+  onChange: (key: string) => void;
+  /** Ambientes com uma edição não salva. */
+  unsaved?: string[];
+}
+
+export function EnvTabs({ environments, value, onChange, unsaved = [] }: EnvTabsProps) {
   return (
     <div role="group" aria-label="Ambiente" className="flex gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--color-slate-200)]">
       {environments.map((env) => {
@@ -17,7 +25,13 @@ export function EnvTabs({ environments, value, onChange }: { environments: Envir
               selected ? "border-emerald-600 text-emerald-800" : "border-transparent text-slate-600 hover:text-slate-900"
             }`}
           >
-            {env.name}
+            {env.name}{" "}
+            {unsaved.includes(env.key) && (
+              <>
+                <span title="Edição não salva" aria-hidden="true" className="ml-1 inline-block h-2 w-2 rounded-full bg-amber-500" />
+                <span className="sr-only">(edição não salva)</span>
+              </>
+            )}
           </button>
         );
       })}

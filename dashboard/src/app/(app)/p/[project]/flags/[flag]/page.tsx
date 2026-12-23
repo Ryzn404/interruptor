@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useSWRConfig } from "swr";
 import { deleteFlag, flagsKey, useFlags, useProjects } from "@/lib/api";
 import { errorMessage, updateFlagConfig } from "@/lib/flag-mutations";
 import { useCanWrite, useEnvChoice } from "@/lib/hooks";
 import { validateRules } from "@/lib/rules";
 import type { EnvironmentSummary, Flag, FlagConfig, FlagConfigPatch } from "@/lib/types";
+import { useUnsaved } from "@/lib/unsaved";
 import { FlagToggle } from "@/components/flags/FlagToggle";
 import { RolloutSlider } from "@/components/flags/RolloutSlider";
 import { RulesEditor } from "@/components/flags/RulesEditor";
@@ -27,11 +28,14 @@ export default function FlagPage() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  // Um rascunho por ambiente: trocar de aba não apaga a edição.
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
 
   const environments = projects?.find((p) => p.key === project)?.environments ?? [];
   const { env, query, choose } = useEnvChoice(environments);
   const flag = flags?.find((f) => f.key === flagKey);
-  const config = env ? flag?.environments[env.key] : undefined;
+  const unsaved = flag ? Object.keys(drafts).filter((key) => Object.keys(drafts[key]).length > 0) : [];
+  useUnsaved(unsaved.length > 0);
 
   function askDelete() {
     setDeleteError(null);
@@ -48,6 +52,8 @@ export default function FlagPage() {
       router.push(`/p/${project}/flags${query}`);
     } catch (e) {
       setDeleteError(errorMessage(e));
+      // O diálogo pode ter sido fechado no meio do pedido, e o motivo aparece nele.
+      setConfirmDelete(true);
       setDeleting(false);
     }
   }
@@ -86,17 +92,23 @@ export default function FlagPage() {
       </div>
 
       {(error || projectsError) && <ErrorNote>Não foi possível atualizar. Os dados abaixo podem estar velhos.</ErrorNote>}
-      {env ? <EnvTabs environments={environments} value={env.key} onChange={choose} /> : <NoEnvironments />}
+      {env ? <EnvTabs environments={environments} value={env.key} onChange={choose} unsaved={unsaved} /> : <NoEnvironments />}
 
-      {env && config && (
-        <ConfigEditor
-          key={env.key}
-          project={project}
-          flag={flag}
-          env={env}
-          config={config}
-          canWrite={canWrite}
-        />
+      {environments.map(
+        (e) =>
+          flag.environments[e.key] && (
+            <div key={e.key} hidden={e.key !== env?.key}>
+              <ConfigEditor
+                project={project}
+                flag={flag}
+                env={e}
+                config={flag.environments[e.key]}
+                canWrite={canWrite}
+                draft={drafts[e.key] ?? NO_EDITS}
+                setDraft={(next) => setDrafts((all) => ({ ...all, [e.key]: next(all[e.key] ?? NO_EDITS) }))}
+              />
+            </div>
+          ),
       )}
 
       <Dialog open={confirmDelete} onClose={() => setConfirmDelete(false)} title="Apagar flag?">
@@ -119,7 +131,9 @@ export default function FlagPage() {
   );
 }
 
+/** Só o que o usuário mexeu; o resto acompanha o servidor. */
 type Draft = Pick<FlagConfigPatch, "rules" | "rolloutPercentage" | "defaultValue">;
+const NO_EDITS: Draft = {};
 
 const FIELDS: Record<keyof Draft, string> = {
   rules: "As regras mudaram",
@@ -134,12 +148,13 @@ interface ConfigEditorProps {
   env: EnvironmentSummary;
   config: FlagConfig;
   canWrite: boolean;
+  draft: Draft;
+  setDraft: (next: (current: Draft) => Draft) => void;
 }
 
-function ConfigEditor({ project, flag, env, config, canWrite }: ConfigEditorProps) {
+function ConfigEditor({ project, flag, env, config, canWrite, draft, setDraft }: ConfigEditorProps) {
   const { mutate } = useSWRConfig();
-  // Só guardamos o que o usuário mexeu; o resto acompanha o servidor.
-  const [draft, setDraft] = useState<Draft>({});
+  const panel = useRef<HTMLDivElement>(null);
   // Como o servidor estava quando a edição começou, para perceber a mudança de outra pessoa.
   const [base, setBase] = useState(config);
   const rules = draft.rules ?? config.rules;
@@ -191,8 +206,14 @@ function ConfigEditor({ project, flag, env, config, canWrite }: ConfigEditorProp
     }
   }
 
+  function discard() {
+    setDraft(() => NO_EDITS);
+    // O botão some junto com o aviso, e o foco iria para o começo da página.
+    panel.current?.focus();
+  }
+
   return (
-    <div className="space-y-6">
+    <div ref={panel} role="group" aria-label={`Configuração em ${env.name}`} tabIndex={-1} className="space-y-6 focus:outline-none">
       <section className="flex items-center justify-between gap-4 rounded-lg border border-slate-200 bg-white p-4">
         <div>
           <h2 className="font-medium">{config.enabled ? "Ligada" : "Desligada"}</h2>
@@ -233,7 +254,7 @@ function ConfigEditor({ project, flag, env, config, canWrite }: ConfigEditorProp
       {overtaken && (
         <WarningNote>
           {FIELDS[overtaken]} enquanto você editava. Salvar substitui a versão da outra pessoa.
-          <Button className="mt-2" onClick={() => setDraft({})}>
+          <Button className="mt-2" onClick={discard}>
             Descartar minha edição
           </Button>
         </WarningNote>

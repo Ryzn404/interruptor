@@ -1,6 +1,7 @@
 import useSWR from "swr";
 import useSWRInfinite from "swr/infinite";
 import { loginUrl } from "./next-page";
+import { hasUnsaved } from "./unsaved";
 import type { AuditPage, Environment, Flag, FlagConfigPatch, Me, Project } from "./types";
 
 export class ApiError extends Error {
@@ -42,6 +43,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
     throw new ApiError(0, "Não foi possível falar com o servidor.");
   }
   if (response.status === 401) {
+    if (hasUnsaved()) throw new ApiError(401, "Sua sessão terminou. Entre de novo em outra aba e salve outra vez.");
     // Recarga completa: limpa o cache do SWR.
     window.location.assign(loginUrl(window.location.pathname + window.location.search));
     throw new ApiError(401, await readDetail(response));

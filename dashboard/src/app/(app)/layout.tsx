@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense, useState } from "react";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMe, useProjects } from "@/lib/api";
+import { confirmLeave, leaveTo } from "@/lib/unsaved";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/Notice";
 
@@ -47,6 +48,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [logoutError, setLogoutError] = useState(false);
 
   async function logout() {
+    if (!confirmLeave()) return;
     setLogoutError(false);
     try {
       const response = await fetch("/api/session", { method: "DELETE" });
@@ -55,8 +57,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       setLogoutError(true);
       return;
     }
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- recarga completa limpa o cache do SWR
-    window.location.assign("/login");
+    // Recarga completa: limpa o cache do SWR.
+    leaveTo("/login");
+  }
+
+  function openProject(key: string) {
+    if (confirmLeave()) router.push(`/p/${key}/${SECTIONS.some((s) => s.slug === section) ? section : "flags"}`);
   }
 
   return (
@@ -73,7 +79,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <select
             id="project"
             value={project ?? ""}
-            onChange={(e) => router.push(`/p/${e.target.value}/${SECTIONS.some((s) => s.slug === section) ? section : "flags"}`)}
+            onChange={(e) => openProject(e.target.value)}
             disabled={!projects?.length}
             className="mt-1 block w-full rounded-md border border-slate-300 bg-white px-2 py-2 text-sm focus-visible:outline-2 focus-visible:outline-emerald-600"
           >
