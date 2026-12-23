@@ -189,6 +189,24 @@ describe("página da flag", () => {
     expect(screen.queryByText(/mudou enquanto você editava/)).toBeNull();
   });
 
+  it("confere antes de salvar se outra pessoa mudou o campo, mesmo sem recarregar a tela", async () => {
+    const server = { config: { rolloutPercentage: 10 } };
+    const bodies = backend(server);
+    await mount();
+    fireEvent.change(screen.getByRole("slider"), { target: { value: "40" } });
+
+    server.config = { rolloutPercentage: 80 };
+    fireEvent.click(saveButton());
+    await settle();
+    expect(bodies).toEqual([]);
+    expect(screen.getByText(/O rollout mudou enquanto você editava/)).toBeTruthy();
+
+    fireEvent.click(saveButton());
+    await settle();
+    expect(bodies).toEqual([{ rolloutPercentage: 40 }]);
+    expect(screen.queryByText(/mudou enquanto você editava/)).toBeNull();
+  });
+
   it("abre no ambiente do endereço e guarda a troca nele", async () => {
     window.history.replaceState(null, "", "/?env=development");
     backend({ config: { rolloutPercentage: 80 } });
