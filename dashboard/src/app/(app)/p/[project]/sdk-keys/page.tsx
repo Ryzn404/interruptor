@@ -66,6 +66,8 @@ function KeyPanel({ project, env }: { project: string; env: Environment }) {
       setConfirm(false);
     } catch (e) {
       setError(errorMessage(e));
+      // O diálogo pode ter sido fechado no meio do pedido, e o motivo aparece nele.
+      setConfirm(true);
     } finally {
       setRotating(false);
     }

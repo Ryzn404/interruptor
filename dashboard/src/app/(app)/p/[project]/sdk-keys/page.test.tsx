@@ -9,12 +9,13 @@ const env = (key: string, name: string) => ({ key, name, sdkKey: `int-${key}-012
 const both = [env("staging", "Homologação"), env("production", "Produção")];
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-function backend(server: { environments: ReturnType<typeof env>[]; rotations?: number; rotateFails?: boolean }) {
+function backend(server: { environments: ReturnType<typeof env>[]; rotations?: number; rotateFails?: boolean; rotateGate?: Promise<void> }) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       if (init?.method === "POST") {
         server.rotations = (server.rotations ?? 0) + 1;
+        await server.rotateGate;
         return server.rotateFails ? json(409, { detail: "Tente de novo." }) : json(200, server.environments[0]);
       }
       if (url.endsWith("auth/me")) return json(200, { username: "admin", role: "ADMIN" });
@@ -67,6 +68,20 @@ describe("Chaves de SDK", () => {
     fireEvent.click(screen.getByText("Cancelar"));
     fireEvent.click(screen.getByRole("button", { name: "Girar chave" }));
     expect(screen.queryByText("Tente de novo.")).toBeNull();
+  });
+
+  it("se girar falha depois que o diálogo foi fechado, ele volta com o motivo", async () => {
+    let release!: () => void;
+    backend({ environments: both, rotateFails: true, rotateGate: new Promise((r) => (release = r)) });
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Girar chave" }));
+    fireEvent.click(screen.getAllByText("Girar chave")[1]);
+    fireEvent(screen.getByText("Cancelar").closest("dialog")!, new Event("close"));
+    expect(screen.queryByText("Cancelar")).toBeNull();
+
+    release();
+    await settle();
+    expect(screen.getByText("Tente de novo.")).toBeTruthy();
   });
 
   it("se o ambiente escolhido foi apagado, mostra o que sobrou", async () => {

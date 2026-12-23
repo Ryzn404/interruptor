@@ -35,6 +35,9 @@ interface Options {
   /** Segura a resposta do PATCH até o teste liberar. */
   patchGate?: Promise<void>;
   deletes?: number;
+  /** Segura a resposta do DELETE até o teste liberar, e então falha. */
+  deleteGate?: Promise<void>;
+  sessionEnded?: boolean;
 }
 
 function backend(server: { config: Partial<FlagConfig> }, opts: Options = {}) {
@@ -43,7 +46,12 @@ function backend(server: { config: Partial<FlagConfig> }, opts: Options = {}) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
+      if (opts.sessionEnded) return json(401, { detail: "Autenticação necessária." });
       if (init?.method === "DELETE") {
+        if (opts.deleteGate) {
+          await opts.deleteGate;
+          return json(502, { detail: "fora do ar" });
+        }
         opts.deletes = (opts.deletes ?? 0) + 1;
         const status = deleted ? 404 : 204;
         deleted = true;
@@ -217,6 +225,75 @@ describe("página da flag", () => {
     expect(slider()).toBe("80");
     expect(window.location.search).toBe("?env=production");
     expect(screen.getByRole("link", { name: "← Flags" }).getAttribute("href")).toBe("/p/loja/flags?env=production");
+  });
+
+  it("trocar de ambiente guarda a edição de cada um e marca a aba", async () => {
+    backend({ config: { rolloutPercentage: 50 } });
+    await mount();
+    fireEvent.change(screen.getByRole("slider"), { target: { value: "70" } });
+    fireEvent.click(screen.getByRole("button", { name: "Desenvolvimento" }));
+    expect(slider()).toBe("7");
+    expect(saveButton().disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Produção (edição não salva)" }));
+    expect(slider()).toBe("70");
+    fireEvent.click(saveButton());
+    await settle();
+    expect(screen.getByRole("button", { name: "Produção" })).toBeTruthy();
+  });
+
+  it("seguir um link com uma edição não salva pede confirmação", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    backend({ config: {} });
+    await mount();
+    fireEvent.change(screen.getByRole("slider"), { target: { value: "70" } });
+    fireEvent.click(screen.getByRole("link", { name: "← Flags" }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(slider()).toBe("70");
+    confirm.mockRestore();
+  });
+
+  it("a sessão que termina no meio da edição não joga a edição fora", async () => {
+    const opts: Options = {};
+    const bodies = backend({ config: {} }, opts);
+    await mount();
+    fireEvent.change(screen.getByRole("slider"), { target: { value: "70" } });
+    opts.sessionEnded = true;
+    fireEvent.click(saveButton());
+    await settle();
+    expect(screen.getByText("Sua sessão terminou. Entre de novo em outra aba e salve outra vez.")).toBeTruthy();
+    expect(slider()).toBe("70");
+
+    opts.sessionEnded = false;
+    fireEvent.click(saveButton());
+    await settle();
+    expect(bodies).toEqual([{ rolloutPercentage: 70 }]);
+  });
+
+  it("descartar a edição não perde o foco", async () => {
+    const server = { config: { rolloutPercentage: 10 } };
+    backend(server);
+    await mount();
+    fireEvent.change(screen.getByRole("slider"), { target: { value: "40" } });
+    server.config = { rolloutPercentage: 80 };
+    await refocus();
+    fireEvent.click(screen.getByRole("button", { name: "Descartar minha edição" }));
+    expect(document.activeElement).toBe(screen.getByRole("group", { name: "Configuração em Produção" }));
+  });
+
+  it("se apagar falha depois que o diálogo foi fechado, ele volta com o motivo", async () => {
+    let release!: () => void;
+    backend({ config: {} }, { deleteGate: new Promise((r) => (release = r)) });
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Apagar flag" }));
+    fireEvent.click(screen.getByText("Apagar"));
+    fireEvent(screen.getByText("Apagar").closest("dialog")!, new Event("close"));
+    expect(screen.queryByText("Apagar")).toBeNull();
+
+    release();
+    await settle();
+    expect(screen.getByText("Apagar")).toBeTruthy();
+    expect(screen.getByRole("alert", { hidden: true }).textContent).toBe("fora do ar");
   });
 
   it("clique duplo em Apagar manda um pedido só e volta para a lista sem mostrar erro", async () => {
