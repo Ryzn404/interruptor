@@ -18,8 +18,8 @@ export function FlagTable({ client, ruleset, context }: FlagTableProps) {
   return (
     <section className="rounded-lg border border-slate-200 bg-white">
       <h2 className="border-b border-slate-200 px-4 py-3 font-medium">Flags do ambiente</h2>
-      {!ruleset ? (
-        <p className="p-4 text-sm text-slate-600">Carregando</p>
+      {flags.length === 0 ? (
+        <p className="p-4 text-sm text-slate-600">{ruleset ? "Nenhuma flag neste projeto ainda." : "Carregando"}</p>
       ) : (
         <ScrollArea label="Tabela de flags">
           <table className="w-full text-left text-sm">

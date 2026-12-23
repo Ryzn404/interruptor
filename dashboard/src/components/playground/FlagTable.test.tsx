@@ -53,4 +53,11 @@ describe("FlagTable", () => {
     render(<FlagTable client={client} ruleset={undefined} context={{ userKey: "u" }} />);
     expect(screen.getByText("Carregando")).toBeTruthy();
   });
+
+  it("projeto sem flags diz isso, em vez de uma tabela só com o cabeçalho", () => {
+    const { client } = memoryClient(ruleset(1, []));
+    render(<FlagTable client={client} ruleset={ruleset(1, [])} context={{}} />);
+    expect(screen.getByText("Nenhuma flag neste projeto ainda.")).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
 });
