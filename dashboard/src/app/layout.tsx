@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Interruptor",
+  title: { default: "Interruptor", template: "%s · Interruptor" },
   description: "Painel de feature flags do Interruptor",
 };
 
