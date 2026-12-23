@@ -49,6 +49,21 @@ describe("/api/session", () => {
     expect(jar.set).not.toHaveBeenCalled();
   });
 
+  it("só culpa a senha quando é a senha", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({}, { status: 401 })).mockResolvedValueOnce(Response.json({}, { status: 500 })));
+    expect((await (await login(credentials)).json()).detail).toBe("Usuário ou senha inválidos.");
+    const broken = await login(credentials);
+    expect(broken.status).toBe(502);
+    expect((await broken.json()).detail).toMatch(/O servidor não conseguiu/);
+  });
+
+  it("não espera para sempre por um servidor parado", async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new DOMException("timeout", "TimeoutError"));
+    vi.stubGlobal("fetch", fetchMock);
+    expect((await login(credentials)).status).toBe(502);
+    expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+  });
+
   it.each([
     ["text/plain", "text/plain"],
     ["formulário urlencoded", "application/x-www-form-urlencoded"],

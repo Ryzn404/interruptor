@@ -25,6 +25,7 @@ async function forward(request: Request, { params }: Context) {
   const hasBody = request.method !== "GET" && request.method !== "DELETE";
   const search = new URL(request.url).search;
   let upstream: Response;
+  let body: ArrayBuffer | null;
   try {
     upstream = await fetch(`${API_URL}/api/${path}${search}`, {
       method: request.method,
@@ -33,11 +34,11 @@ async function forward(request: Request, { params }: Context) {
       cache: "no-store",
       signal: AbortSignal.timeout(API_TIMEOUT_MS),
     });
+    body = [204, 205, 304].includes(upstream.status) ? null : await upstream.arrayBuffer();
   } catch {
     return NextResponse.json({ detail: "Não foi possível falar com o servidor." }, { status: 502 });
   }
 
-  const body = [204, 205, 304].includes(upstream.status) ? null : await upstream.arrayBuffer();
   // As respostas trazem chaves de SDK: nada de cópia no navegador ou em proxies.
   const responseHeaders = new Headers({ "cache-control": "no-store" });
   const upstreamType = upstream.headers.get("content-type");
