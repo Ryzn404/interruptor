@@ -67,6 +67,8 @@ jobs:
           curl -fs -X POST http://localhost:8080/api/auth/login \
             -H 'Content-Type: application/json' \
             -d "{\"username\":\"admin\",\"password\":\"$INTERRUPTOR_ADMIN_PASSWORD\"}" | grep -q token
+      - name: Travas, regras e auditoria no PostgreSQL
+        run: bash .github/scripts/postgres-smoke.sh
       - name: Logs do compose
         if: failure()
         run: docker compose logs

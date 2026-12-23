@@ -108,9 +108,9 @@ O `ConformanceTest` (JUnit, `@TestFactory`) e o `conformance.test.ts` (Vitest) l
 - Projetos: `/api/admin/projects`.
 - Ambientes: `/api/admin/projects/{projeto}/environments`, mais `POST .../environments/{env}/sdk-key` para girar a chave.
 - Flags: `/api/admin/projects/{projeto}/flags`, mais `PATCH .../flags/{flag}/environments/{env}`.
-- Auditoria: `/api/admin/projects/{projeto}/audit?flagKey=&page=&size=`.
+- Auditoria: `/api/admin/projects/{projeto}/audit?flagKey=&before=&size=`, em que `before` é o `id` do último evento visto. `/api/admin/audit`, só ADMIN, mostra tudo, inclusive projetos apagados e usuários criados.
 - Usuários: `/api/admin/users`, só ADMIN.
-- GET exige ADMIN ou VIEWER, e mudanças exigem ADMIN. Os erros saem em `application/problem+json`, com mensagens em português.
+- GET exige ADMIN ou VIEWER, e mudanças exigem ADMIN. Os erros saem em `application/problem+json`, com mensagens em português, e um campo desconhecido ou de tipo errado dá 400 dizendo qual é.
 
 ## Usando o SDK
 
@@ -162,7 +162,7 @@ cd server && ./mvnw test
 npm test
 ```
 
-O CI (GitHub Actions) tem 3 jobs: servidor; Node (build, lint, typecheck e testes); e Docker (sobe o compose com PostgreSQL, depois confere o health e o login).
+O CI (GitHub Actions) tem 3 jobs: servidor; Node (build, lint, typecheck e testes); e Docker (sobe o compose com PostgreSQL e confere health, login, criações simultâneas, regras e auditoria).
 
 ## Decisões e trade-offs
 
@@ -175,8 +175,8 @@ O CI (GitHub Actions) tem 3 jobs: servidor; Node (build, lint, typecheck e teste
 7. **JWT em cookie httpOnly atrás de um proxy do Next.** O token nunca chega ao JavaScript do navegador. O proxy só repassa `admin/*` e `auth/me`, e `SameSite=Lax` protege as mutações contra CSRF.
 8. **H2 no dev e nos testes, PostgreSQL no prod, com o mesmo Flyway.** Sem Testcontainers, porque a máquina de desenvolvimento não tem Docker. O CI sobe o compose com PostgreSQL para validar as migrações e o mapeamento JPA.
 9. **Streams em memória e aviso síncrono na thread do commit.** É simples e certo para uma instância. Com várias réplicas, cada uma só avisa os próprios clientes. O próximo passo seria LISTEN/NOTIFY do PostgreSQL ou Redis pub/sub.
-10. **Auditoria na mesma transação** (`Propagation.MANDATORY`). Nenhuma mudança de flag, ambiente ou chave fica sem registro, e um PATCH sem efeito não gera versão nem auditoria. Limite: a auditoria é por projeto. Excluir um projeto apaga o histórico junto, e criar usuário não é auditado; um log global é um próximo passo.
-11. **PATCH com lock de linha** (`SELECT ... FOR UPDATE`). Dois admins mudando a mesma flag ao mesmo tempo não se sobrescrevem: o segundo espera e parte do resultado do primeiro. Custo: a segunda resposta demora um pouco mais.
+10. **Auditoria na mesma transação** (`Propagation.MANDATORY`). Nenhuma mudança fica sem registro, e salvar sem mudar nada não gera versão nem auditoria. Cada evento guarda a chave do projeto, sem chave estrangeira, então o histórico sobrevive à exclusão. Custo: um projeto recriado com a mesma chave mostra também o histórico do antigo.
+11. **Uma mudança por vez em cada projeto.** Toda mudança começa travando a linha do projeto (`SELECT ... FOR UPDATE`). Dois admins na mesma flag não se sobrescrevem, uma flag criada junto com um ambiente existe nele, e a mesma chave criada duas vezes dá 409. Custo: mudanças simultâneas no mesmo projeto esperam a vez. As leituras não travam.
 12. **Sem profile padrão.** Só o `./mvnw spring-boot:run` ativa o profile dev. O jar sem profile recusa subir, em vez de rodar com o segredo e a senha de desenvolvimento.
 
 ## Deploy
@@ -212,8 +212,7 @@ npm run start -w dashboard
 
 - Cache de chaves e do ruleset, com invalidação por evento.
 - Aviso entre réplicas.
-- Log de auditoria global, com exclusão de projetos e criação de usuários.
-- Bordas: 409 (e não 500) para criações simultâneas da mesma chave, limite de tamanho das regras, jitter na reconexão do SDK e streams fechados no desligamento.
+- Auditoria global no painel (a API já existe).
 - Métricas de avaliação por flag.
 - SDK Java, já que o motor existe no servidor.
 - Tela de usuários no painel (a API já existe).
