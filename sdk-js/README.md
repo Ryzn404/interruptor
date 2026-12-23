@@ -40,4 +40,7 @@ function Checkout({ user }: { user: { id: string; country: string } }) {
 | `client.on('change' \| 'error' \| 'connect', fn)` | Assina eventos; devolve a função para cancelar. `connect` avisa que o stream abriu, também depois de uma queda |
 | `client.close()` | Fecha o stream e os timers |
 
+No navegador, a aba escondida solta o stream e fica no polling; ao voltar, reconecta na hora.
+Assim, muitas abas abertas não esgotam as 6 conexões por endereço do HTTP/1.1.
+
 Build com `tsup` (ESM + CJS + tipos). Pronto para `npm publish`, mas não publicado.

@@ -145,6 +145,7 @@ O que acontece por baixo, em `sdk-js/src/client.ts`:
 - O SDK busca o ruleset e avalia as flags localmente, sem rede a cada checagem.
 - O stream SSE usa `fetch`, e não `EventSource`, para poder mandar o cabeçalho `X-SDK-Key`.
 - Se o stream cai, entra polling a cada 30 s com ETag, e o SDK tenta reconectar com backoff de 1 s a 30 s, com sorteio para os clientes não voltarem todos no mesmo instante. 50 s sem nenhum byte também contam como queda (o servidor manda um ping a cada 20 s).
+- No navegador, a aba escondida solta o stream e fica no polling; ao voltar, reconecta na hora. Em HTTP/1.1 o navegador só abre 6 conexões por endereço, e sem isso a sétima aba ficaria sem flags.
 - Uma busca do ruleset que falha é repetida com backoff, mesmo com o stream conectado.
 - 401 e 403 (chave inválida ou girada) chegam ao listener `error`, rejeitam `ready()` e param o cliente.
 - `close()` encerra o stream e os timers.

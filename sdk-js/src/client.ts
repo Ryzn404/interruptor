@@ -94,6 +94,7 @@ export function createClient(options: ClientOptions): InterruptorClient {
       : DEFAULT_POLL_MS;
   const headers = { 'X-SDK-Key': options.sdkKey };
   const shutdown = new AbortController();
+  const page = typeof document === 'undefined' ? undefined : document;
   const changeListeners = new Set<(keys: string[]) => void>();
   const errorListeners = new Set<(error: Error) => void>();
   const connectListeners = new Set<(nothing: undefined) => void>();
@@ -144,6 +145,7 @@ export function createClient(options: ClientOptions): InterruptorClient {
     return {
       signal: controller.signal,
       touch,
+      cancel: () => controller.abort(),
       done: () => {
         clearTimeout(timer);
         shutdown.signal.removeEventListener('abort', onShutdown);
@@ -248,10 +250,31 @@ export function createClient(options: ClientOptions): InterruptorClient {
     });
   }
 
+  /** A aba foi escondida ou voltou. Depois do close(), não resolve mais. */
+  function visibilityChange(): Promise<void> {
+    return new Promise((resolve) => {
+      page?.addEventListener('visibilitychange', () => resolve(), { once: true, signal: shutdown.signal });
+    });
+  }
+
+  /**
+   * Aba escondida não fica com o stream: em HTTP/1.1 o navegador só abre 6 conexões por endereço, e a
+   * sétima aba ficaria sem flags. O polling continua, e o stream volta junto com a aba.
+   */
   async function stream(): Promise<void> {
     let backoff = INITIAL_BACKOFF_MS;
     while (!closed) {
+      if (page?.visibilityState === 'hidden') {
+        await visibilityChange();
+        continue;
+      }
+      let paused = false;
       const limit = deadline(STREAM_IDLE_MS, `Stream sent no data for ${STREAM_IDLE_MS} ms`);
+      const pause = () => {
+        paused = true;
+        limit.cancel();
+      };
+      page?.addEventListener('visibilitychange', pause);
       try {
         const response = await doFetch(`${baseUrl}/api/client/stream`, {
           headers: { ...headers, Accept: 'text/event-stream' },
@@ -282,17 +305,19 @@ export function createClient(options: ClientOptions): InterruptorClient {
         );
       } catch (error) {
         if (closed) return;
-        reportError(error);
+        if (!paused) reportError(error);
         if (isAuthError(error)) {
           stop(error);
           return;
         }
       } finally {
+        page?.removeEventListener('visibilitychange', pause);
         limit.done();
         connected = false;
       }
       if (closed) return;
       if (syncTimer === undefined && !syncing) schedule(pollIntervalMs);
+      if (paused) continue;
       await wait(jitter(backoff));
       backoff = Math.min(backoff * 2, MAX_BACKOFF_MS);
     }

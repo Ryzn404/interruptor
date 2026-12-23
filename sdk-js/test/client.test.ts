@@ -366,6 +366,71 @@ describe('createClient', () => {
     expect(onConnect).toHaveBeenCalledTimes(2);
   });
 
+  describe('no navegador, com a aba escondida', () => {
+    const page = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+    const turn = async (visibilityState: 'visible' | 'hidden') => {
+      page.visibilityState = visibilityState;
+      page.dispatchEvent(new Event('visibilitychange'));
+      await settle();
+    };
+
+    beforeEach(() => {
+      page.visibilityState = 'visible';
+      vi.stubGlobal('document', page);
+    });
+    afterEach(() => void vi.unstubAllGlobals());
+
+    it('solta o stream, que ocupa uma das 6 conexões do HTTP/1.1, e fica no polling; ao voltar, reconecta na hora', async () => {
+      const server = fakeServer(ruleset(1, [flag('novo-checkout')]));
+      const c = start(server, { pollIntervalMs: 5000 });
+      const onError = vi.fn();
+      c.on('error', onError);
+      await c.ready();
+      await settle();
+
+      await turn('hidden');
+      expect(server.state.streams[0]?.aborted).toBe(true);
+      server.state.ruleset = ruleset(2, [flag('novo-checkout', { enabled: false })]);
+      await vi.advanceTimersByTimeAsync(5000);
+      await settle();
+      expect(c.getRuleset()?.version).toBe(2);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(server.count(STREAM)).toBe(1);
+
+      server.state.ruleset = ruleset(3, [flag('novo-checkout')]);
+      await turn('visible');
+      expect(server.count(STREAM)).toBe(2);
+      expect(c.getRuleset()?.version).toBe(3);
+      const calls = server.count(RULESET);
+      await advanceWithPings(server, 60_000);
+      expect(server.count(RULESET)).toBe(calls);
+      expect(onError).not.toHaveBeenCalled();
+    });
+
+    it('se já nasce escondida, carrega as flags e só abre o stream quando aparece', async () => {
+      page.visibilityState = 'hidden';
+      const server = fakeServer(ruleset(1, [flag('novo-checkout')]));
+      const c = start(server);
+      await c.ready();
+      await settle();
+      expect(server.count(STREAM)).toBe(0);
+      await turn('visible');
+      expect(server.count(STREAM)).toBe(1);
+    });
+
+    it('depois do close(), voltar não reconecta', async () => {
+      const server = fakeServer(ruleset(1, [flag('novo-checkout')]));
+      const c = start(server);
+      await c.ready();
+      await settle();
+      await turn('hidden');
+      c.close();
+      await turn('visible');
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect([server.count(STREAM), server.count(RULESET)]).toEqual([1, 1]);
+    });
+  });
+
   it('sorteia a espera entre metade e o total, para os clientes não voltarem todos juntos', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     const server = fakeServer(ruleset(1, []));
