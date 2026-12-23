@@ -37,7 +37,7 @@ function Checkout({ user }: { user: { id: string; country: string } }) {
 | `await client.ready()` | Resolve com o primeiro ruleset; rejeita se a primeira carga falhar (chave inválida para de tentar) |
 | `client.isEnabled(chave, contexto?, fallback?)` | `true`/`false`, avaliado localmente |
 | `client.evaluate(chave, contexto?, fallback?)` | `{ value, reason }` |
-| `client.on('change' \| 'error', fn)` | Assina eventos; devolve a função para cancelar |
+| `client.on('change' \| 'error' \| 'connect', fn)` | Assina eventos; devolve a função para cancelar. `connect` avisa que o stream abriu, também depois de uma queda |
 | `client.close()` | Fecha o stream e os timers |
 
 Build com `tsup` (ESM + CJS + tipos). Pronto para `npm publish`, mas não publicado.

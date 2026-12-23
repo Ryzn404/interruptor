@@ -341,6 +341,31 @@ describe('createClient', () => {
     expect(c.getRuleset()?.version).toBe(1);
   });
 
+  it('avisa quando o stream conecta, e de novo quando volta de uma queda', async () => {
+    const server = fakeServer(ruleset(1, [flag('novo-checkout')]));
+    const c = start(server);
+    const onConnect = vi.fn();
+    c.on('connect', onConnect);
+    await c.ready();
+    await settle();
+    expect(onConnect).toHaveBeenCalledTimes(1);
+
+    server.state.streamStatus = 503;
+    server.state.streams[0]?.fail();
+    await settle();
+    await vi.advanceTimersByTimeAsync(1000);
+    await settle();
+    expect(onConnect).toHaveBeenCalledTimes(1);
+
+    server.state.streamStatus = 200;
+    await vi.advanceTimersByTimeAsync(2000);
+    await settle();
+    expect(onConnect).toHaveBeenCalledTimes(2);
+
+    await advanceWithPings(server, 40_000);
+    expect(onConnect).toHaveBeenCalledTimes(2);
+  });
+
   it('sorteia a espera entre metade e o total, para os clientes não voltarem todos juntos', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     const server = fakeServer(ruleset(1, []));
