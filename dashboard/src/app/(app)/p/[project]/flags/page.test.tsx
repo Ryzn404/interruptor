@@ -127,6 +127,23 @@ describe("FlagsPage", () => {
     expect(screen.getAllByRole("link").map((l) => l.textContent)).toEqual(["Promoção de Verão"]);
   });
 
+  it("a flag criada aparece na lista mesmo com uma busca que não a acharia", async () => {
+    const flags = [flag];
+    const answer = backend().getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(((url: string, init?: RequestInit) => {
+      if (init?.method === "POST") flags.push({ ...flag, ...(JSON.parse(init.body as string) as Flag) });
+      return url.endsWith("/flags") ? Promise.resolve(json(200, flags)) : answer(url, init);
+    }) as typeof fetch);
+    mount();
+    await screen.findByRole("switch", { name: /Flag A/ });
+    await userEvent.type(screen.getByLabelText("Buscar flags"), "flag a");
+    await userEvent.click(screen.getByRole("button", { name: "Nova flag" }));
+    await userEvent.type(screen.getByLabelText("Chave"), "frete");
+    await userEvent.type(screen.getByLabelText("Nome"), "Frete");
+    await userEvent.click(screen.getByRole("button", { name: "Criar flag", hidden: true }));
+    expect(await screen.findByRole("link", { name: "Frete" })).toBeTruthy();
+  });
+
   it("projeto sem ambientes explica por que não há flags na tela", async () => {
     backend({ environments: [] });
     mount();
