@@ -48,8 +48,8 @@ export function RulesEditor({ rules, onChange, disabled }: { rules: Rule[]; onCh
       {rows.map((row, i) => {
         const error = validateRule(toRule(row));
         return (
-          <div key={i} className="rounded-lg border border-slate-200 bg-white p-3">
-            <div className="grid gap-2 sm:grid-cols-[1fr_9rem_1.5fr_auto] sm:items-end">
+          <div key={i} role="group" aria-label={`Regra ${i + 1}`} className="@container rounded-lg border border-slate-200 bg-white p-3">
+            <div className="grid gap-2 @lg:grid-cols-[1fr_9rem_1.5fr_auto] @lg:items-end">
               <label className="text-xs font-medium text-slate-700">
                 Atributo
                 <input
@@ -85,7 +85,7 @@ export function RulesEditor({ rules, onChange, disabled }: { rules: Rule[]; onCh
                   onChange={(e) => edit(i, { text: e.target.value })}
                 />
               </label>
-              <Button variant="ghost" disabled={disabled} aria-label={`Remover regra ${i + 1}`} onClick={() => remove(i)}>
+              <Button variant="ghost" className="justify-self-start" disabled={disabled} aria-label={`Remover regra ${i + 1}`} onClick={() => remove(i)}>
                 Remover
               </Button>
             </div>
