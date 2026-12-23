@@ -32,7 +32,7 @@ public class ClientController {
     @GetMapping("/ruleset")
     public ResponseEntity<RulesetService.Ruleset> ruleset(@AuthenticationPrincipal SdkPrincipal sdk,
             WebRequest request) {
-        long version = rulesets.currentVersion(sdk.environmentId());
+        long version = rulesets.currentVersion(sdk);
         String etag = "\"" + version + "\"";
         if (request.checkNotModified(etag)) return null;
         return ResponseEntity.ok().eTag(etag).body(rulesets.ruleset(sdk, version));
@@ -50,6 +50,6 @@ public class ClientController {
     public SseEmitter stream(@AuthenticationPrincipal SdkPrincipal sdk, HttpServletResponse response) {
         // Pede a proxies como o nginx que não segurem os eventos em buffer.
         response.setHeader("X-Accel-Buffering", "no");
-        return streams.open(sdk.environmentId());
+        return streams.open(sdk);
     }
 }

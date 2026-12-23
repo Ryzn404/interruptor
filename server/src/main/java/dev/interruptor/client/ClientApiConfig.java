@@ -37,7 +37,7 @@ public class ClientApiConfig {
             String key = request.getHeader(SdkKeyAuthenticationFilter.HEADER);
             String detail = key == null || key.isBlank()
                     ? "Envie a chave de SDK do ambiente no cabeçalho X-SDK-Key."
-                    : "A chave enviada em X-SDK-Key não existe ou foi trocada. Copie a chave atual no painel.";
+                    : SdkKeyAuthenticationFilter.INVALID_KEY;
             problems.write(response, HttpStatus.UNAUTHORIZED, detail, request.getRequestURI());
         };
         http.securityMatcher("/api/client/**")
