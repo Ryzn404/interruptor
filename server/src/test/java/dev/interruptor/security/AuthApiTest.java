@@ -30,6 +30,13 @@ class AuthApiTest extends ApiTestSupport {
                 .bodyJson().extractingPath("$.detail").isEqualTo("Usuário ou senha inválidos.");
     }
 
+    /** O PostgreSQL recusa o caractere nulo: sem esta checagem, qualquer um provocaria um erro 500. */
+    @Test
+    void aUsernameWithAControlCharacterDoesNotReachTheDatabase() {
+        assertThat(login("ad\\u0000min", ADMIN_PASSWORD)).hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson().extractingPath("$.detail").isEqualTo("username: tem um caractere inválido");
+    }
+
     @Test
     void requestsWithoutTokenReturn401AsProblemJson() {
         assertThat(mvc.get().uri("/api/auth/me"))

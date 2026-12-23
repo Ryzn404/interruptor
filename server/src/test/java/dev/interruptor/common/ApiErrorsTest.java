@@ -9,10 +9,12 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.InternalAuthenticationServiceException;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -105,12 +107,13 @@ class ApiErrorsTest extends ApiTestSupport {
         assertProblem(result, HttpStatus.BAD_REQUEST, "Pedido inválido");
     }
 
-    @Test
-    void anUnexpectedErrorHidesTheDetails() {
+    @ParameterizedTest
+    @ValueSource(strings = {"/quebrado", "/login-sem-banco"})
+    void anUnexpectedErrorHidesTheDetails(String uri) {
         MockMvcTester standalone = MockMvcTester.of(Collections.singletonList(new BrokenController()),
                 builder -> builder.setControllerAdvice(new ApiExceptionHandler()).build());
 
-        MvcTestResult result = standalone.get().uri("/quebrado").exchange();
+        MvcTestResult result = standalone.get().uri(uri).exchange();
 
         assertProblem(result, HttpStatus.INTERNAL_SERVER_ERROR, "Tente de novo");
         assertThat(body(result)).doesNotContain("segredo");
@@ -121,6 +124,12 @@ class ApiErrorsTest extends ApiTestSupport {
         @GetMapping("/quebrado")
         String broken() {
             throw new IllegalStateException("segredo interno");
+        }
+
+        /** O que o Spring Security lança no login quando o banco não responde. */
+        @GetMapping("/login-sem-banco")
+        String loginWithoutDatabase() {
+            throw new InternalAuthenticationServiceException("segredo interno");
         }
     }
 

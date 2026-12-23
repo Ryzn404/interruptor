@@ -3,6 +3,7 @@ package dev.interruptor.security;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
@@ -22,7 +23,9 @@ import org.springframework.web.bind.annotation.RestController;
 class AuthController {
 
     record LoginRequest(
-            @NotBlank(message = "é obrigatório") @Size(max = 64, message = "deve ter até 64 caracteres") String username,
+            @NotBlank(message = "é obrigatório")
+            @Size(max = 64, message = "deve ter até 64 caracteres")
+            @Pattern(regexp = "\\P{Cntrl}*", message = "tem um caractere inválido") String username,
             @NotBlank(message = "é obrigatória") String password,
             String deviceToken) {}
 
