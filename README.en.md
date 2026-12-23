@@ -165,7 +165,7 @@ cd server && ./mvnw test
 npm test
 ```
 
-CI (GitHub Actions) has 3 jobs: server; Node (build, lint, typecheck and tests); and Docker (starts the compose stack with PostgreSQL and checks health, login, simultaneous creations, rules and audit).
+CI (GitHub Actions) has 3 jobs: server; Node (lint, typecheck, tests, build and the compiled SDK on Node 18); and Docker (starts the compose stack with PostgreSQL and checks health, login, simultaneous creations, rules and audit).
 
 ## Decisions and trade-offs
 
