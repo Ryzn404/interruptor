@@ -53,6 +53,7 @@ export type FlagConfigPatch = Partial<Pick<FlagConfig, "enabled" | "defaultValue
 export type AuditAction =
   | "PROJECT_CREATED"
   | "PROJECT_UPDATED"
+  | "PROJECT_DELETED"
   | "ENVIRONMENT_CREATED"
   | "ENVIRONMENT_DELETED"
   | "SDK_KEY_ROTATED"
@@ -74,7 +75,5 @@ export interface AuditEvent {
 
 export interface AuditPage {
   items: AuditEvent[];
-  page: number;
-  size: number;
-  totalItems: number;
+  hasMore: boolean;
 }

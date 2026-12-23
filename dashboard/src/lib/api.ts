@@ -75,20 +75,19 @@ export function useEnvironments(project: string) {
 
 const AUDIT_PAGE_SIZE = 50;
 
-/** Auditoria paginada; trocar `flagKey` muda a chave da primeira página e recomeça do início. */
+/** Cada página continua do último evento da anterior; trocar `flagKey` recomeça do início. */
 export function useAudit(project: string, flagKey?: string) {
-  const { data, error, size, setSize, isValidating } = useSWRInfinite<AuditPage>((index) => {
+  const { data, error, size, setSize, isValidating } = useSWRInfinite<AuditPage>((_index, previous: AuditPage | null) => {
+    if (previous && !previous.hasMore) return null;
     const filter = flagKey ? `&flagKey=${encodeURIComponent(flagKey)}` : "";
-    return `admin/projects/${project}/audit?page=${index}&size=${AUDIT_PAGE_SIZE}${filter}`;
+    const before = previous ? `&before=${previous.items[previous.items.length - 1].id}` : "";
+    return `admin/projects/${project}/audit?size=${AUDIT_PAGE_SIZE}${filter}${before}`;
   }, apiFetch);
-  const items = data?.flatMap((p) => p.items) ?? [];
-  const last = data?.[data.length - 1];
-  const hasMore = !!last && last.items.length > 0 && items.length < last.totalItems;
   return {
-    items,
+    items: data?.flatMap((p) => p.items) ?? [],
     loaded: data !== undefined,
     error,
-    hasMore,
+    hasMore: data?.[data.length - 1]?.hasMore ?? false,
     loadingMore: isValidating && size > (data?.length ?? 0),
     loadMore: () => setSize(size + 1),
   };

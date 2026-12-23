@@ -136,7 +136,7 @@ class FlagApiTest extends ApiTestSupport {
                 .hasPathSatisfying("$.items[0].after.rolloutPercentage", v -> assertThat(v).isEqualTo(30))
                 .hasPathSatisfying("$.items[1].before.enabled", v -> assertThat(v).isEqualTo(false))
                 .hasPathSatisfying("$.items[1].after.enabled", v -> assertThat(v).isEqualTo(true))
-                .hasPathSatisfying("$.totalItems", v -> assertThat(v).isEqualTo(3));
+                .hasPathSatisfying("$.hasMore", v -> assertThat(v).isEqualTo(false));
 
         assertThat(get(admin, "/api/admin/projects/{p}/audit", project)).bodyJson()
                 .extractingPath("$.items[0].flagKey").isEqualTo("outra-flag");

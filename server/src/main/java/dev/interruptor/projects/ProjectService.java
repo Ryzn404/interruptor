@@ -52,7 +52,11 @@ public class ProjectService {
 
     @Transactional(readOnly = true)
     public Project get(String key) {
-        return projects.findByKey(key).orElseThrow(() -> new NotFoundException("Projeto " + key + " não encontrado."));
+        return projects.findByKey(key).orElseThrow(() -> notFound(key));
+    }
+
+    private static NotFoundException notFound(String key) {
+        return new NotFoundException("Projeto " + key + " não encontrado.");
     }
 
     public Project create(String key, String name) {
@@ -62,20 +66,25 @@ public class ProjectService {
             var env = DEFAULT_ENVIRONMENTS.get(i);
             environments.save(new Environment(project, env.getKey(), env.getValue(), SdkKeys.generate(env.getKey()), i));
         }
-        audit.record(project.getId(), null, null, AuditAction.PROJECT_CREATED, null, new NameSnapshot(key, name));
+        audit.record(key, null, null, AuditAction.PROJECT_CREATED, null, new NameSnapshot(key, name));
         return project;
     }
 
     public Project rename(String key, String name) {
         Project project = get(key);
         NameSnapshot before = new NameSnapshot(key, project.getName());
-        project.rename(name);
-        audit.record(project.getId(), null, null, AuditAction.PROJECT_UPDATED, before, new NameSnapshot(key, name));
+        NameSnapshot after = new NameSnapshot(key, name);
+        if (!before.equals(after)) {
+            project.rename(name);
+            audit.record(key, null, null, AuditAction.PROJECT_UPDATED, before, after);
+        }
         return project;
     }
 
+    /** Apaga tudo o que é do projeto, menos a auditoria, que registra também quem apagou. */
     public void delete(String key) {
         Project project = get(key);
+        audit.record(key, null, null, AuditAction.PROJECT_DELETED, new NameSnapshot(key, project.getName()), null);
         environments.findIdsByProjectId(project.getId()).forEach(this::revokeSdkAccess);
         projects.delete(project);
     }
@@ -100,14 +109,14 @@ public class ProjectService {
         Environment environment = environments.save(new Environment(project, key, name, SdkKeys.generate(key), order));
         flags.findByProjectIdOrderByKeyAsc(project.getId())
                 .forEach(flag -> configs.save(FlagConfig.initial(flag, environment)));
-        audit.record(project.getId(), key, null, AuditAction.ENVIRONMENT_CREATED, null, new NameSnapshot(key, name));
+        audit.record(projectKey, key, null, AuditAction.ENVIRONMENT_CREATED, null, new NameSnapshot(key, name));
         return environment;
     }
 
     public void deleteEnvironment(String projectKey, String envKey) {
         Project project = get(projectKey);
         Environment environment = environment(project, envKey);
-        audit.record(project.getId(), envKey, null, AuditAction.ENVIRONMENT_DELETED,
+        audit.record(projectKey, envKey, null, AuditAction.ENVIRONMENT_DELETED,
                 new NameSnapshot(envKey, environment.getName()), null);
         revokeSdkAccess(environment.getId());
         environments.delete(environment);
@@ -118,7 +127,7 @@ public class ProjectService {
         Environment environment = environment(project, envKey);
         String before = environment.getSdkKey();
         environment.replaceSdkKey(SdkKeys.generate(envKey));
-        audit.record(project.getId(), envKey, null, AuditAction.SDK_KEY_ROTATED,
+        audit.record(projectKey, envKey, null, AuditAction.SDK_KEY_ROTATED,
                 new SdkKeySnapshot(SdkKeys.masked(before)), new SdkKeySnapshot(SdkKeys.masked(environment.getSdkKey())));
         revokeSdkAccess(environment.getId());
         return environment;

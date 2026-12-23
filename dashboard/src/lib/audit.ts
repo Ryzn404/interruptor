@@ -70,6 +70,8 @@ export function describeAuditEvent(e: AuditEvent, envName?: (key: string) => str
         title: `renomeou o projeto para ${String(after.name ?? "")}`,
         changes: before.name !== after.name ? [{ field: "Nome", before: String(before.name ?? ""), after: String(after.name ?? "") }] : [],
       };
+    case "PROJECT_DELETED":
+      return { title: `apagou o projeto ${String(before.name ?? before.key ?? "")}`, changes: [] };
     case "SDK_KEY_ROTATED":
       return {
         title: `girou a chave de SDK de ${env}`,
