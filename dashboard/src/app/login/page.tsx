@@ -32,12 +32,16 @@ export default function LoginPage() {
         // O teclado do celular põe um espaço depois da palavra sugerida.
         body: JSON.stringify({ username: String(form.get("username")).trim(), password: form.get("password") }),
       });
-      if (response.ok) {
+      if (!response.ok) {
+        setError(await readDetail(response));
+      } else if ((await fetch("/api/backend/auth/me")).status === 401) {
+        // Sem isto a próxima página traria a pessoa de volta para cá, sem dizer por quê.
+        setError("O navegador não guardou a sessão. Libere os cookies deste endereço e, em produção, abra o painel por HTTPS.");
+      } else {
         // Recarga completa, para limpar o cache do SWR, e sem deixar o login no Voltar do navegador.
         window.location.replace(pageAfterLogin(window.location.search, window.location.origin));
         return;
       }
-      setError(await readDetail(response));
     } catch {
       setError("Não foi possível falar com o servidor.");
     }

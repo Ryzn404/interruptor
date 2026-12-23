@@ -210,6 +210,8 @@ npm run start -w dashboard
 - `INTERRUPTOR_API_URL`: the server URL, used by the proxy on the Next server side.
 - `NEXT_PUBLIC_INTERRUPTOR_API_URL`: the public server URL, used by the Playground in the browser.
 
+Serve the dashboard over HTTPS: in production the session cookie is `Secure`, and outside localhost browsers do not keep it over plain HTTP.
+
 **SDK.** When you want to publish: `npm run build:sdk`, then `npm publish -w interruptor-sdk`.
 
 ## Next steps
