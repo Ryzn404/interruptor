@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { API_URL, TOKEN_COOKIE } from "@/lib/server";
+import { API_TIMEOUT_MS, API_URL, TOKEN_COOKIE } from "@/lib/server";
 
 type Context = { params: Promise<{ path: string[] }> };
 
@@ -31,13 +31,15 @@ async function forward(request: Request, { params }: Context) {
       headers,
       body: hasBody ? await request.text() : undefined,
       cache: "no-store",
+      signal: AbortSignal.timeout(API_TIMEOUT_MS),
     });
   } catch {
     return NextResponse.json({ detail: "Não foi possível falar com o servidor." }, { status: 502 });
   }
 
   const body = [204, 205, 304].includes(upstream.status) ? null : await upstream.arrayBuffer();
-  const responseHeaders = new Headers();
+  // As respostas trazem chaves de SDK: nada de cópia no navegador ou em proxies.
+  const responseHeaders = new Headers({ "cache-control": "no-store" });
   const upstreamType = upstream.headers.get("content-type");
   if (upstreamType) responseHeaders.set("content-type", upstreamType);
   const response = new NextResponse(body, { status: upstream.status, headers: responseHeaders });
