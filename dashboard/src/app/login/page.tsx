@@ -5,6 +5,7 @@ import { Suspense, useState } from "react";
 import { Button, exactText, inputClass } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/Notice";
 import { readDetail } from "@/lib/api";
+import { useHydrated } from "@/lib/hooks";
 import { pageAfterLogin } from "@/lib/next-page";
 
 const WELCOME = "Entre para gerenciar suas feature flags.";
@@ -17,6 +18,7 @@ function Welcome() {
 export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const hydrated = useHydrated();
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -68,7 +70,8 @@ export default function LoginPage() {
             <input id="password" name="password" type="password" autoComplete="current-password" required className={`${inputClass} mt-1`} />
           </div>
           {error && <ErrorNote>{error}</ErrorNote>}
-          <Button type="submit" variant="primary" inactive={busy} className="w-full">
+          {/* Antes de o JavaScript chegar, o navegador mesmo enviaria o formulário, com a senha no endereço. */}
+          <Button type="submit" variant="primary" disabled={!hydrated} inactive={busy} className="w-full">
             {busy ? "Entrando…" : "Entrar"}
           </Button>
         </form>

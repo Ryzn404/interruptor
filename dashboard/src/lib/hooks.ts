@@ -1,5 +1,5 @@
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useMe } from "./api";
 import type { EnvironmentSummary } from "./types";
 
@@ -8,6 +8,11 @@ export function useCanWrite() {
   const { data } = useMe();
   return data?.role === "ADMIN";
 }
+
+const never = () => () => {};
+
+/** `false` no HTML que vem do servidor e `true` quando o JavaScript assume a página. */
+export const useHydrated = () => useSyncExternalStore(never, () => true, () => false);
 
 /** Numa fileira que rola, como as abas no celular, traz o item escolhido para o meio. */
 export function useCentered<E extends HTMLElement>(chosen: string) {
