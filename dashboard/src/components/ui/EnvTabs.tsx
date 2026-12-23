@@ -31,7 +31,7 @@ export function EnvTabs({ environments, value, onChange, unsaved = [] }: EnvTabs
             {env.name}{" "}
             {unsaved.includes(env.key) && (
               <>
-                <span title="Edição não salva" aria-hidden="true" className="ml-1 inline-block h-2 w-2 rounded-full bg-amber-500" />
+                <span title="Edição não salva" aria-hidden="true" className="ml-1 inline-block h-2 w-2 rounded-full border border-amber-500 bg-amber-500" />
                 <span className="sr-only">(edição não salva)</span>
               </>
             )}

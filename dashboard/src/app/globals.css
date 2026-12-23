@@ -10,3 +10,29 @@
 body {
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
+
+/* Alto contraste do Windows: os fundos somem e as bordas transparentes aparecem. Sem isto, as abas ficam
+   iguais e não se vê se o interruptor está ligado. */
+@media (forced-colors: active) {
+  [aria-current="page"],
+  [aria-pressed="true"],
+  [role="switch"][aria-checked="true"] {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+
+  [role="switch"] > span {
+    forced-color-adjust: none;
+    background-color: ButtonText;
+  }
+
+  [role="switch"][aria-checked="true"] > span {
+    background-color: HighlightText;
+  }
+
+  button[aria-disabled="true"] {
+    border-color: GrayText;
+    color: GrayText;
+  }
+}
