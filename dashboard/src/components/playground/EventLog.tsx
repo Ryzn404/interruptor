@@ -1,5 +1,7 @@
 "use client";
 
+import { ScrollArea } from "@/components/ui/ScrollArea";
+
 export interface LogEntry {
   id: number;
   time: string;
@@ -14,14 +16,16 @@ export function EventLog({ entries }: { entries: LogEntry[] }) {
       {entries.length === 0 ? (
         <p className="p-4 text-sm text-slate-600">Nenhum evento ainda.</p>
       ) : (
-        <ol className="max-h-72 divide-y divide-slate-100 overflow-y-auto text-sm">
-          {entries.map((e) => (
-            <li key={e.id} className="flex gap-3 px-4 py-2">
-              <time className="shrink-0 font-mono text-xs text-slate-600">{e.time}</time>
-              <span className={e.kind === "error" ? "text-red-700" : "text-slate-800"}>{e.text}</span>
-            </li>
-          ))}
-        </ol>
+        <ScrollArea label="Registro de eventos" className="max-h-72">
+          <ol className="divide-y divide-slate-100 text-sm">
+            {entries.map((e) => (
+              <li key={e.id} className="flex gap-3 px-4 py-2">
+                <time className="shrink-0 font-mono text-xs text-slate-600">{e.time}</time>
+                <span className={e.kind === "error" ? "text-red-700" : "text-slate-800"}>{e.text}</span>
+              </li>
+            ))}
+          </ol>
+        </ScrollArea>
       )}
     </section>
   );

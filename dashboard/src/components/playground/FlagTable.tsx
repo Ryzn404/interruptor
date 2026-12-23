@@ -2,6 +2,7 @@
 
 import { bucketOf } from "interruptor-sdk";
 import type { EvaluationContext, InterruptorClient, Ruleset } from "interruptor-sdk";
+import { ScrollArea } from "@/components/ui/ScrollArea";
 import { describeBucket, reasonLabel } from "@/lib/playground";
 
 interface FlagTableProps {
@@ -20,7 +21,7 @@ export function FlagTable({ client, ruleset, context }: FlagTableProps) {
       {!ruleset ? (
         <p className="p-4 text-sm text-slate-600">Carregando</p>
       ) : (
-        <div className="overflow-x-auto">
+        <ScrollArea label="Tabela de flags">
           <table className="w-full text-left text-sm">
             <thead className="text-xs text-slate-600">
               <tr>
@@ -50,7 +51,7 @@ export function FlagTable({ client, ruleset, context }: FlagTableProps) {
               })}
             </tbody>
           </table>
-        </div>
+        </ScrollArea>
       )}
     </section>
   );
