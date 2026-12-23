@@ -80,6 +80,14 @@ describe("/api/session", () => {
     expect(jar.set).not.toHaveBeenCalled();
   });
 
+  it("recusa com 413 um login de mais de 1 MB, sem chamar a API", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const response = await login(JSON.stringify({ username: "a".repeat(1_200_000), password: "x" }));
+    expect(response.status).toBe(413);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("aceita application/json com charset", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ detail: "x" }, { status: 401 })));
     const response = await login(credentials, "application/json; charset=utf-8");

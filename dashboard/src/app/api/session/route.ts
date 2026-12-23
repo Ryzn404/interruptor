@@ -1,15 +1,17 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { API_TIMEOUT_MS, API_URL, TOKEN_COOKIE } from "@/lib/server";
+import { API_TIMEOUT_MS, API_URL, readBody, TOKEN_COOKIE } from "@/lib/server";
 
 export async function POST(request: Request) {
   // Formulário de outro site só consegue enviar text/plain, multipart ou urlencoded.
   if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) {
     return NextResponse.json({ detail: "Use Content-Type: application/json." }, { status: 415 });
   }
+  const body = await readBody(request);
+  if (body === null) return NextResponse.json({ detail: "O pedido passa de 1 MB." }, { status: 413 });
   let credentials: { username?: string; password?: string };
   try {
-    credentials = await request.json();
+    credentials = JSON.parse(body);
   } catch {
     return NextResponse.json({ detail: "Corpo inválido." }, { status: 400 });
   }

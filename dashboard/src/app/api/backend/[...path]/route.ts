@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { API_TIMEOUT_MS, API_URL, TOKEN_COOKIE } from "@/lib/server";
+import { API_TIMEOUT_MS, API_URL, readBody, TOKEN_COOKIE } from "@/lib/server";
 
 type Context = { params: Promise<{ path: string[] }> };
 
@@ -23,6 +23,8 @@ async function forward(request: Request, { params }: Context) {
   if (contentType) headers["Content-Type"] = contentType;
 
   const hasBody = request.method !== "GET" && request.method !== "DELETE";
+  const requestBody = hasBody ? await readBody(request) : undefined;
+  if (requestBody === null) return NextResponse.json({ detail: "O pedido passa de 1 MB." }, { status: 413 });
   const search = new URL(request.url).search;
   let upstream: Response;
   let body: ArrayBuffer | null;
@@ -30,7 +32,7 @@ async function forward(request: Request, { params }: Context) {
     upstream = await fetch(`${API_URL}/api/${path}${search}`, {
       method: request.method,
       headers,
-      body: hasBody ? await request.text() : undefined,
+      body: requestBody,
       cache: "no-store",
       signal: AbortSignal.timeout(API_TIMEOUT_MS),
     });

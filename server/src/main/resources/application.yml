@@ -11,6 +11,12 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  jackson:
+    factory:
+      constraints:
+        read:
+          # O login é público: sem limite, um corpo gigante encheria a memória. O maior pedido válido (regras) não passa de 1 MB.
+          max-document-length: 1000000
 
 server:
   port: ${PORT:8080}
