@@ -1,5 +1,6 @@
 "use client";
 
+import { useCentered } from "@/lib/hooks";
 import type { EnvironmentSummary } from "@/lib/types";
 
 interface EnvTabsProps {
@@ -11,6 +12,7 @@ interface EnvTabsProps {
 }
 
 export function EnvTabs({ environments, value, onChange, unsaved = [] }: EnvTabsProps) {
+  const chosen = useCentered<HTMLButtonElement>(value);
   return (
     <div role="group" aria-label="Ambiente" className="flex gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--color-slate-200)]">
       {environments.map((env) => {
@@ -18,6 +20,7 @@ export function EnvTabs({ environments, value, onChange, unsaved = [] }: EnvTabs
         return (
           <button
             key={env.key}
+            ref={selected ? chosen : undefined}
             type="button"
             aria-pressed={selected}
             onClick={() => onChange(env.key)}

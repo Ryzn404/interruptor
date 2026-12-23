@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense, useState } from "react";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMe, useProjects } from "@/lib/api";
+import { useCentered } from "@/lib/hooks";
 import { confirmLeave, leaveTo } from "@/lib/unsaved";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/Notice";
@@ -18,11 +19,13 @@ const SECTIONS = [
 /** Num Suspense: a página inicial é gerada no build, quando ainda não há endereço para ler. */
 function SectionLinks({ project, section }: { project: string; section: string }) {
   const env = useSearchParams().get("env");
+  const chosen = useCentered<HTMLAnchorElement>(section);
   return SECTIONS.map((s) => {
     const active = section === s.slug;
     return (
       <Link
         key={s.slug}
+        ref={active ? chosen : undefined}
         href={`/p/${project}/${s.slug}${env ? `?env=${encodeURIComponent(env)}` : ""}`}
         aria-current={active ? "page" : undefined}
         className={`whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-emerald-600 ${
@@ -102,7 +105,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <div className="min-w-0 text-sm">
             <p className="truncate font-medium">{me?.username ?? "…"}</p>
             {me && (
-              <span className="inline-block rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-700">{me.role}</span>
+              <span className="inline-block rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-700">
+                {me.role === "VIEWER" ? "VIEWER: só leitura" : me.role}
+              </span>
             )}
           </div>
           <Button variant="ghost" onClick={logout}>
