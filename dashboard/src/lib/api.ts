@@ -92,7 +92,7 @@ export function useAudit(project: string, flagKey?: string) {
     error,
     hasMore: data?.[data.length - 1]?.hasMore ?? false,
     loadingMore: isValidating && size > (data?.length ?? 0),
-    loadMore: () => setSize(size + 1),
+    loadMore: () => setSize((data?.length ?? 0) + 1),
   };
 }
 
