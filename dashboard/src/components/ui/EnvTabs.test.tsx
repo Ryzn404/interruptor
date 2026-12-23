@@ -8,7 +8,10 @@ const envs = [
   { key: "staging", name: "Staging" },
 ];
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe("EnvTabs", () => {
   it("é um grupo de botões com aria-pressed, sem papel de aba", async () => {
@@ -21,5 +24,16 @@ describe("EnvTabs", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Staging" }));
     expect(onChange).toHaveBeenCalledWith("staging");
+  });
+
+  it("no celular, onde as abas rolam, a escolhida aparece", () => {
+    // Fileira de 300 px com a aba escolhida entre 300 e 400.
+    vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) {
+      return this.textContent?.trim() === "Staging" ? 300 : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(100);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(300);
+    render(<EnvTabs environments={envs} value="staging" onChange={vi.fn()} />);
+    expect(screen.getByRole("group", { name: "Ambiente" }).scrollLeft).toBe(200);
   });
 });

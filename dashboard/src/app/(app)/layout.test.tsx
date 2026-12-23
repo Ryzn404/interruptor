@@ -17,17 +17,19 @@ vi.mock("next/navigation", async () => ({
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
 const assign = vi.fn();
 let logout: Mock<() => Promise<Response>>;
+let role: string;
 
 beforeEach(() => {
   assign.mockClear();
   project.key = "loja";
+  role = "ADMIN";
   logout = vi.fn<() => Promise<Response>>();
   vi.stubGlobal("location", { assign, search: "?env=staging" });
   vi.stubGlobal(
     "fetch",
     vi.fn((url: string, init?: RequestInit) => {
       if (init?.method === "DELETE") return logout();
-      if (url.endsWith("auth/me")) return Promise.resolve(json({ username: "admin", role: "ADMIN" }));
+      if (url.endsWith("auth/me")) return Promise.resolve(json({ username: "ana", role }));
       return Promise.resolve(json(["Loja", "Outra"].map((name) => ({ key: name.toLowerCase(), name, createdAt: "2026-01-01T00:00:00Z", environments: [] }))));
     }),
   );
@@ -83,6 +85,12 @@ describe("AppLayout", () => {
     expect(push).toHaveBeenCalledWith("/p/outra/flags");
     await userEvent.click(screen.getByRole("button", { name: "Sair" }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith("/login"));
+  });
+
+  it("conta para quem só lê por que os botões não funcionam", async () => {
+    role = "VIEWER";
+    renderLayout();
+    expect(await screen.findByText("VIEWER: só leitura")).toBeTruthy();
   });
 
   it("os links do menu levam o ambiente escolhido", async () => {
