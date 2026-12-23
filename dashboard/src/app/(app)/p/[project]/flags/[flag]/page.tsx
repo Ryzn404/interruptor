@@ -173,6 +173,12 @@ function ConfigEditor({ project, flag, env, config, canWrite }: ConfigEditorProp
     setError(null);
     setSaved(false);
     try {
+      // Com o aviso já na tela, salvar é a decisão de quem está editando.
+      if (!overtaken) {
+        const fresh = await mutate<Flag[]>(flagsKey(project));
+        const now = fresh?.find((f) => f.key === flag.key)?.environments[env.key];
+        if (now && edited.some((field) => !same(base[field], now[field]))) return;
+      }
       await updateFlagConfig(mutate, project, flag.key, env.key, draft);
       // O que mudou enquanto salvava continua no rascunho.
       setDraft((d) => Object.fromEntries(Object.entries(d).filter(([field, value]) => !same(value, draft[field as keyof Draft]))));
