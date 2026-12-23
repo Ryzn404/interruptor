@@ -50,6 +50,7 @@ npm run dev                           # dashboard at http://localhost:3000
 - The same commands work in PowerShell 7 (`./mvnw` runs `mvnw.cmd`). Windows PowerShell 5.1 has no `&&`, so use `cd server; ./mvnw spring-boot:run`.
 - Dev uses a file-based H2 database (`server/data/`). Deleting that folder recreates the sample data.
 - To see it work: open the Playground in one tab and Flags in another, change something, and watch the store update.
+- On a phone on the same network: open the `Network` address that `npm run dev` prints.
 
 Optional, with Docker: set `INTERRUPTOR_JWT_SECRET` (32+ characters) and `INTERRUPTOR_ADMIN_PASSWORD`, then run `docker compose up --build`. This starts PostgreSQL 17 and the server in the prod profile.
 

@@ -13,8 +13,8 @@ import { ErrorNote, Loading, NoEnvironments, StaleNote } from "@/components/ui/N
 import { useEnvironments } from "@/lib/api";
 import { useEnvChoice } from "@/lib/hooks";
 import { describeChange, describeError } from "@/lib/playground";
+import { PUBLIC_API_URL } from "@/lib/public-url";
 
-const BASE_URL = process.env.NEXT_PUBLIC_INTERRUPTOR_API_URL ?? "http://localhost:8080";
 const MAX_EVENTS = 20;
 
 const timeNow = () => new Date().toLocaleTimeString("pt-BR");
@@ -41,7 +41,7 @@ export default function PlaygroundPage() {
       setEntries((prev) => [entry, ...(prev[0]?.text === text ? prev.slice(1) : prev)].slice(0, MAX_EVENTS));
     };
 
-    const next = createClient({ sdkKey, baseUrl: BASE_URL });
+    const next = createClient({ sdkKey, baseUrl: PUBLIC_API_URL });
     let first = true;
     const offChange = next.on("change", (keys) => {
       const current = next.getRuleset();

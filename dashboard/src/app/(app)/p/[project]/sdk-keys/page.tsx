@@ -6,6 +6,7 @@ import { useSWRConfig } from "swr";
 import { rotateSdkKey, useEnvironments, useFlags } from "@/lib/api";
 import { errorMessage } from "@/lib/flag-mutations";
 import { useCanWrite, useEnvChoice } from "@/lib/hooks";
+import { PUBLIC_API_URL } from "@/lib/public-url";
 import { maskKey } from "@/lib/snippet";
 import { SnippetBlock } from "@/components/sdk-keys/SnippetBlock";
 import type { Environment } from "@/lib/types";
@@ -14,8 +15,6 @@ import { CopyButton } from "@/components/ui/CopyButton";
 import { Dialog } from "@/components/ui/Dialog";
 import { EnvTabs } from "@/components/ui/EnvTabs";
 import { ErrorNote, Loading, NoEnvironments, StaleNote } from "@/components/ui/Notice";
-
-const BASE_URL = process.env.NEXT_PUBLIC_INTERRUPTOR_API_URL ?? "http://localhost:8080";
 
 export default function SdkKeysPage() {
   const { project } = useParams<{ project: string }>();
@@ -128,7 +127,7 @@ function KeyPanel({ project, env }: { project: string; env: Environment }) {
             </button>
           ))}
         </div>
-        <SnippetBlock kind={kind} sdkKey={env.sdkKey} baseUrl={BASE_URL} flagKey={selectedFlag} revealed={visible} />
+        <SnippetBlock kind={kind} sdkKey={env.sdkKey} baseUrl={PUBLIC_API_URL} flagKey={selectedFlag} revealed={visible} />
         {!visible && <p className="text-xs text-slate-600">A chave no código está mascarada. Clique em Mostrar para vê-la; Copiar código sempre copia com a chave real.</p>}
       </section>
 

@@ -48,6 +48,7 @@ npm run dev                           # painel em http://localhost:3000
 - No PowerShell 7 os mesmos comandos funcionam (`./mvnw` chama o `mvnw.cmd`). No Windows PowerShell 5.1, que não tem `&&`, use `cd server; ./mvnw spring-boot:run`.
 - O dev usa H2 em arquivo (`server/data/`). Apagar essa pasta recria os dados de exemplo.
 - Para ver a mágica: abra o Playground numa aba e Flags em outra, mude algo e veja a loja mudar.
+- No celular, na mesma rede: abra o endereço `Network` que o `npm run dev` mostra.
 
 Opcional, com Docker: defina `INTERRUPTOR_JWT_SECRET` (32+ caracteres) e `INTERRUPTOR_ADMIN_PASSWORD` e rode `docker compose up --build`. Isso sobe PostgreSQL 17 e o servidor no profile prod.
 
