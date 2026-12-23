@@ -4,13 +4,20 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 
 export function Dialog({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const opener = useRef<Element | null>(null);
   const titleId = useId();
 
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
-    if (open && !el.open) el.showModal?.();
-    if (!open && el.open) el.close?.();
+    if (!open || !el) return;
+    if (!el.open) {
+      opener.current = document.activeElement;
+      el.showModal?.();
+    }
+    // O diálogo sai da página ao fechar, e aí o navegador não devolve o foco sozinho.
+    return () => {
+      if (opener.current instanceof HTMLElement) opener.current.focus();
+    };
   }, [open]);
 
   if (!open) return null;
