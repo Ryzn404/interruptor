@@ -8,7 +8,14 @@ import { Button, exactText, inputClass } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { ErrorNote } from "@/components/ui/Notice";
 
-export function NewFlagDialog({ project, open, onClose }: { project: string; open: boolean; onClose: () => void }) {
+interface NewFlagDialogProps {
+  project: string;
+  open: boolean;
+  onClose: () => void;
+  onCreated: () => void;
+}
+
+export function NewFlagDialog({ project, open, onClose, onCreated }: NewFlagDialogProps) {
   const { mutate } = useSWRConfig();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -25,6 +32,7 @@ export function NewFlagDialog({ project, open, onClose }: { project: string; ope
         description: String(form.get("description") ?? "").trim(),
       });
       await mutate(flagsKey(project));
+      onCreated();
       onClose();
     } catch (e) {
       setError(errorMessage(e));

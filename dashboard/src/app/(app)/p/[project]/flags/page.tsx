@@ -86,7 +86,8 @@ export default function FlagsPage() {
         </ul>
       )}
 
-      {creating && <NewFlagDialog project={project} open={creating} onClose={() => setCreating(false)} />}
+      {/* Com a busca ativa, a flag nova podia não aparecer na lista. */}
+      {creating && <NewFlagDialog project={project} open={creating} onClose={() => setCreating(false)} onCreated={() => setQuery("")} />}
     </div>
   );
 }
