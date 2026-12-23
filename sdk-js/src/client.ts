@@ -269,6 +269,7 @@ export function createClient(options: ClientOptions): InterruptorClient {
         continue;
       }
       let paused = false;
+      let openedAt = Infinity;
       const limit = deadline(STREAM_IDLE_MS, `Stream sent no data for ${STREAM_IDLE_MS} ms`);
       const pause = () => {
         paused = true;
@@ -298,7 +299,7 @@ export function createClient(options: ClientOptions): InterruptorClient {
             if (connected) return;
             // Só conta como conectado quando chega algum byte: um proxy pode segurar a resposta.
             connected = true;
-            backoff = INITIAL_BACKOFF_MS;
+            openedAt = Date.now();
             if (!lastSyncFailed) unschedule();
             notify(connectListeners, undefined);
           },
@@ -318,6 +319,8 @@ export function createClient(options: ClientOptions): InterruptorClient {
       if (closed) return;
       if (syncTimer === undefined && !syncing) schedule(pollIntervalMs);
       if (paused) continue;
+      // Só um stream que durou zera a espera: se abrir e logo fechar, vale como falha.
+      if (Date.now() - openedAt > backoff) backoff = INITIAL_BACKOFF_MS;
       await wait(jitter(backoff));
       backoff = Math.min(backoff * 2, MAX_BACKOFF_MS);
     }

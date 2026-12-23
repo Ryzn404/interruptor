@@ -8,7 +8,7 @@ const STREAM = '/api/client/stream';
 let client: InterruptorClient | undefined;
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   // Sem sorteio, as esperas são exatas. O sorteio tem o próprio teste.
   vi.spyOn(Math, 'random').mockReturnValue(1);
 });
@@ -255,6 +255,28 @@ describe('createClient', () => {
       await settle();
       expect(server.count(STREAM)).toBe(before + 1);
     }
+  });
+
+  it('se o stream abre, manda a versão e logo fecha, o backoff também cresce; um que dura volta para 1 s', async () => {
+    const server = fakeServer(ruleset(1, [flag('novo-checkout')]));
+    const c = start(server);
+    await c.ready();
+    await settle();
+
+    const reconnectsAfter = async (ms: number) => {
+      server.state.streams.at(-1)?.end();
+      await settle();
+      const before = server.count(STREAM);
+      await vi.advanceTimersByTimeAsync(ms - 1);
+      expect(server.count(STREAM)).toBe(before);
+      await vi.advanceTimersByTimeAsync(1);
+      await settle();
+      expect(server.count(STREAM)).toBe(before + 1);
+    };
+    for (const wait of [1000, 2000, 4000, 8000]) await reconnectsAfter(wait);
+
+    await advanceWithPings(server, 20_000);
+    for (const wait of [1000, 2000]) await reconnectsAfter(wait);
   });
 
   it('um GET do polling que termina depois da reconexão não mantém o polling ligado', async () => {
