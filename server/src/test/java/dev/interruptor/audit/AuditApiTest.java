@@ -70,6 +70,23 @@ class AuditApiTest extends ApiTestSupport {
         assertThat(JsonPath.<Boolean>read(third, "$.hasMore")).isFalse();
     }
 
+    /** É com esta lista que o painel oferece no filtro as flags que já não existem. */
+    @Test
+    void theFlagsWithHistoryIncludeTheDeletedOnes() {
+        String admin = adminToken();
+        String project = createProject(admin);
+        String other = createProject(admin);
+        for (String flag : List.of("promo", "antiga")) createFlag(admin, project, flag);
+        createFlag(admin, other, "de-outro-projeto");
+        patchConfig(admin, project, "antiga", "production", "{\"enabled\":true}");
+        assertThat(mvc.delete().uri("/api/admin/projects/{p}/flags/antiga", project).header(HttpHeaders.AUTHORIZATION, bearer(admin)))
+                .hasStatus(HttpStatus.NO_CONTENT);
+
+        assertThat(get(viewerToken(), "/api/admin/projects/{p}/audit/flags", project)).hasStatus(HttpStatus.OK)
+                .bodyJson().extractingPath("$").asArray().containsExactly("antiga", "promo");
+        assertThat(get(admin, "/api/admin/projects/nao-existe/audit/flags")).hasStatus(HttpStatus.NOT_FOUND);
+    }
+
     @Test
     void savingTheSameValuesIsNotAudited() {
         String admin = adminToken();

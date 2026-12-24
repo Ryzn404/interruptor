@@ -2,7 +2,7 @@
 
 import { useParams } from "next/navigation";
 import { useState } from "react";
-import { useAudit, useEnvironments, useFlags } from "@/lib/api";
+import { useAudit, useAuditFlags, useEnvironments, useFlags } from "@/lib/api";
 import { describeAuditEvent } from "@/lib/audit";
 import { Button, inputClass } from "@/components/ui/Button";
 import { ErrorNote, Loading, StaleNote } from "@/components/ui/Notice";
@@ -14,9 +14,11 @@ export default function AuditPage() {
   const { project } = useParams<{ project: string }>();
   const [flagKey, setFlagKey] = useState("");
   const { data: flags } = useFlags(project);
+  const { data: history = [] } = useAuditFlags(project);
   const { data: environments } = useEnvironments(project);
   const { items, loaded, error, hasMore, loadingMore, loadMore } = useAudit(project, flagKey || undefined);
 
+  const deleted = flags ? [...new Set([...history, flagKey])].filter((key) => key && !flags.some((f) => f.key === key)) : [];
   const envName = (key: string) => environments?.find((e) => e.key === key)?.name;
 
   return (
@@ -34,7 +36,11 @@ export default function AuditPage() {
                 {f.name}
               </option>
             ))}
-            {flagKey && flags && !flags.some((f) => f.key === flagKey) && <option value={flagKey}>{flagKey} (apagada)</option>}
+            {deleted.map((key) => (
+              <option key={key} value={key}>
+                {key} (apagada)
+              </option>
+            ))}
           </select>
         </div>
       </div>

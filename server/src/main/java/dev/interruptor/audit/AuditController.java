@@ -1,6 +1,7 @@
 package dev.interruptor.audit;
 
 import dev.interruptor.projects.ProjectService;
+import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -24,6 +25,12 @@ class AuditController {
             @RequestParam(defaultValue = "50") int size) {
         projects.get(projectKey);
         return audit.list(projectKey, flagKey, before, size);
+    }
+
+    @GetMapping("/api/admin/projects/{projectKey}/audit/flags")
+    List<String> flagKeysOfProject(@PathVariable String projectKey) {
+        projects.get(projectKey);
+        return audit.flagKeys(projectKey);
     }
 
     /** Tudo, inclusive usuários criados e projetos que já foram apagados. Só ADMIN (regra em SecurityConfig). */

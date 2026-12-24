@@ -60,6 +60,12 @@ public class AuditService {
         return new AuditPage(items, found.size() > pageSize);
     }
 
+    /** As flags que aparecem no histórico do projeto, inclusive as que já foram apagadas. */
+    @Transactional(readOnly = true)
+    public List<String> flagKeys(String projectKey) {
+        return events.findFlagKeys(projectKey);
+    }
+
     private Item item(AuditEvent e) {
         return new Item(e.getId(), e.getCreatedAt(), e.getActor(), e.getAction(), e.getProjectKey(), e.getEnvironmentKey(),
                 e.getFlagKey(), tree(e.getBeforeState()), tree(e.getAfterState()));

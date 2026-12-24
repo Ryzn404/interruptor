@@ -111,7 +111,7 @@ The server and the SDK implement the same engine, each in its own language. To m
 - Projects: `/api/admin/projects`.
 - Environments: `/api/admin/projects/{project}/environments`, plus `POST .../environments/{env}/sdk-key` to rotate the key.
 - Flags: `/api/admin/projects/{project}/flags`, plus `PATCH .../flags/{flag}/environments/{env}`.
-- Audit: `/api/admin/projects/{project}/audit?flagKey=&before=&size=`, where `before` is the `id` of the last event seen. `/api/admin/audit`, ADMIN only, shows everything, including deleted projects and created users.
+- Audit: `/api/admin/projects/{project}/audit?flagKey=&before=&size=`, where `before` is the `id` of the last event seen. `/audit/flags` lists the flags that have a history, including deleted ones. `/api/admin/audit`, ADMIN only, shows everything, including deleted projects and created users.
 - Users: `/api/admin/users`, ADMIN only.
 - GET requires ADMIN or VIEWER, and changes require ADMIN. Errors are returned as `application/problem+json`, with messages in Portuguese, and an unknown or wrongly typed field returns 400 naming it.
 

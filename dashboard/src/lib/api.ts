@@ -96,6 +96,11 @@ export function useAudit(project: string, flagKey?: string) {
   };
 }
 
+/** Chaves das flags que aparecem no histórico, inclusive as que já foram apagadas. */
+export function useAuditFlags(project: string) {
+  return useSWR<string[]>(`admin/projects/${project}/audit/flags`, apiFetch);
+}
+
 export function patchFlagConfig(project: string, flag: string, env: string, patch: FlagConfigPatch) {
   return apiFetch<Flag>(`${flagPath(project, flag)}/environments/${env}`, jsonBody("PATCH", patch));
 }
