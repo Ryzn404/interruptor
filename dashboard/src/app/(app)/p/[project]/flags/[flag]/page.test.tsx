@@ -247,6 +247,20 @@ describe("página da flag", () => {
     expect(screen.queryByText(/mudou enquanto você editava/)).toBeNull();
   });
 
+  it.each([true, false])("outra pessoa gravar o mesmo valor não é conflito (tela atualizada antes de salvar: %s)", async (refreshed) => {
+    const server = { config: { rolloutPercentage: 10 } };
+    backend(server);
+    await mount();
+    fireEvent.change(screen.getByRole("slider"), { target: { value: "40" } });
+
+    server.config = { rolloutPercentage: 40 };
+    if (refreshed) await refocus();
+    expect(screen.queryByText(/mudou enquanto você editava/)).toBeNull();
+    fireEvent.click(saveButton());
+    await settle();
+    expect(screen.getByRole("status").textContent).toBe("Alterações salvas.");
+  });
+
   it("abre no ambiente do endereço e guarda a troca nele", async () => {
     window.history.replaceState(null, "", "/?env=development");
     backend({ config: { rolloutPercentage: 80 } });
