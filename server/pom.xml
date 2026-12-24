@@ -118,6 +118,8 @@
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
 				<configuration>
+					<!-- O padrão liga -XX:TieredStopAtLevel=1, e com ele e threads virtuais o JDK 21.0.13 morre sob carga. -->
+					<optimizedLaunch>false</optimizedLaunch>
 					<profiles>
 						<profile>dev</profile>
 					</profiles>
