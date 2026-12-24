@@ -174,6 +174,8 @@ function ConfigEditor({ project, flag, env, config, canWrite, draft, setDraft }:
   const validation = validateRules(rules);
   const edited = Object.keys(draft) as (keyof Draft)[];
   const dirty = edited.length > 0;
+  // A falha é de salvar esta edição: sem ela, não vale mais.
+  if (error && !dirty) setError(null);
   /** Campo editado que outra pessoa mudou para outro valor. Se ela gravou o mesmo que o nosso, não há conflito. */
   const conflict = (now: FlagConfig) => edited.find((field) => !same(base[field], now[field]) && !same(draft[field], now[field]));
   const overtaken = busy ? undefined : conflict(config);
@@ -182,7 +184,8 @@ function ConfigEditor({ project, flag, env, config, canWrite, draft, setDraft }:
     if (draft[field] === undefined) setBase((b) => ({ ...b, [field]: config[field] }));
     setDraft((d) => {
       const next = { ...d };
-      if (same(value, config[field])) delete next[field];
+      // Durante o salvamento, `config` já mostra o que ainda pode falhar.
+      if (!busy && same(value, config[field])) delete next[field];
       else next[field] = value;
       return next;
     });
