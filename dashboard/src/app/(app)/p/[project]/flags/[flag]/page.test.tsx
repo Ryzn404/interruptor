@@ -38,6 +38,8 @@ interface Options {
   /** Segura a resposta do DELETE até o teste liberar, e então falha. */
   deleteGate?: Promise<void>;
   sessionEnded?: boolean;
+  /** Ambiente apagado pela API, que some das flags e dos projetos ou, por um instante, só das flags. */
+  gone?: { env: string; onlyFromFlags?: boolean };
 }
 
 function backend(server: { config: Partial<FlagConfig> }, opts: Options = {}) {
@@ -64,9 +66,15 @@ function backend(server: { config: Partial<FlagConfig> }, opts: Options = {}) {
         return Promise.resolve(json(200, mk(server.config)));
       }
       if (url.endsWith("auth/me")) return Promise.resolve(json(200, { username: "admin", role: "ADMIN" }));
-      if (url.endsWith("admin/projects")) return Promise.resolve(opts.projectsFail ? json(500, { detail: "boom" }) : json(200, [project]));
+      if (url.endsWith("admin/projects")) {
+        if (opts.projectsFail) return Promise.resolve(json(500, { detail: "boom" }));
+        const gone = opts.gone?.onlyFromFlags ? undefined : opts.gone?.env;
+        return Promise.resolve(json(200, [{ ...project, environments: project.environments.filter((e) => e.key !== gone) }]));
+      }
       if (opts.flagsFail) return Promise.resolve(json(502, { detail: "fora do ar" }));
-      return Promise.resolve(json(200, deleted ? [] : [mk(server.config)]));
+      const flag = mk(server.config);
+      if (opts.gone) delete flag.environments[opts.gone.env];
+      return Promise.resolve(json(200, deleted ? [] : [flag]));
     }),
   );
   return bodies;
@@ -274,6 +282,23 @@ describe("página da flag", () => {
     fireEvent.click(screen.getByRole("link", { name: "← Flags" }));
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(slider()).toBe("70");
+    confirm.mockRestore();
+  });
+
+  it.each([{ onlyFromFlags: false }, { onlyFromFlags: true }])("a edição num ambiente apagado pela API não prende mais ninguém na página: %o", async (gone) => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const opts: Options = {};
+    window.history.replaceState(null, "", "/?env=development");
+    backend({ config: { rolloutPercentage: 50 } }, opts);
+    await mount();
+    fireEvent.change(screen.getByRole("slider"), { target: { value: "70" } });
+
+    opts.gone = { env: "development", ...gone };
+    await refocus();
+    expect(screen.queryByRole("button", { name: /Desenvolvimento/ })).toBeNull();
+    expect(slider()).toBe("50");
+    fireEvent.click(screen.getByRole("link", { name: "← Flags" }));
+    expect(confirm).not.toHaveBeenCalled();
     confirm.mockRestore();
   });
 
