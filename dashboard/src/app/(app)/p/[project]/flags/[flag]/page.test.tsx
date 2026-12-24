@@ -35,6 +35,7 @@ interface Options {
   flagsFail?: boolean;
   /** Segura a resposta do PATCH até o teste liberar. */
   patchGate?: Promise<void>;
+  patchFails?: boolean;
   deletes?: number;
   /** Segura a resposta do DELETE até o teste liberar. */
   deleteGate?: Promise<void>;
@@ -61,6 +62,7 @@ function backend(server: { config: Partial<FlagConfig> }, opts: Options = {}) {
       }
       if (init?.method === "PATCH") {
         await opts.patchGate;
+        if (opts.patchFails) return json(502, { detail: "fora do ar" });
         bodies.push(JSON.parse(String(init.body)));
         server.config = { ...server.config, ...JSON.parse(String(init.body)) };
         return Promise.resolve(json(200, mk(server.config)));
@@ -333,6 +335,36 @@ describe("página da flag", () => {
     fireEvent.click(saveButton());
     await settle();
     expect(bodies).toEqual([{ rolloutPercentage: 70 }]);
+  });
+
+  it("o erro ao salvar some quando a edição é desfeita, e não volta na próxima", async () => {
+    backend({ config: { rolloutPercentage: 50 } }, { patchFails: true });
+    await mount();
+    const move = (value: string) => fireEvent.change(screen.getByRole("slider"), { target: { value } });
+    move("70");
+    fireEvent.click(saveButton());
+    await settle();
+    expect(screen.getByRole("alert").textContent).toBe("fora do ar");
+    move("50");
+    expect(screen.queryByRole("alert")).toBeNull();
+    move("60");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("voltar, durante o salvamento, ao valor que está sendo salvo não perde a edição se ele falhar", async () => {
+    let release!: () => void;
+    backend({ config: { rolloutPercentage: 50 } }, { patchFails: true, patchGate: new Promise((r) => (release = r)) });
+    await mount();
+    const move = (value: string) => fireEvent.change(screen.getByRole("slider"), { target: { value } });
+    move("70");
+    fireEvent.click(saveButton());
+    await settle();
+    move("60");
+    move("70");
+    release();
+    await settle();
+    expect(slider()).toBe("70");
+    expect(screen.getByRole("alert").textContent).toBe("fora do ar");
   });
 
   it("descartar a edição não perde o foco", async () => {
