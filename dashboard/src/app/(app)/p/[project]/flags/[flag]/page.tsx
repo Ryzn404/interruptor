@@ -170,7 +170,9 @@ function ConfigEditor({ project, flag, env, config, canWrite, draft, setDraft }:
   const validation = validateRules(rules);
   const edited = Object.keys(draft) as (keyof Draft)[];
   const dirty = edited.length > 0;
-  const overtaken = busy ? undefined : edited.find((field) => !same(base[field], config[field]));
+  /** Campo editado que outra pessoa mudou para outro valor. Se ela gravou o mesmo que o nosso, não há conflito. */
+  const conflict = (now: FlagConfig) => edited.find((field) => !same(base[field], now[field]) && !same(draft[field], now[field]));
+  const overtaken = busy ? undefined : conflict(config);
 
   function edit<K extends keyof Draft>(field: K, value: NonNullable<Draft[K]>) {
     if (draft[field] === undefined) setBase((b) => ({ ...b, [field]: config[field] }));
@@ -196,7 +198,7 @@ function ConfigEditor({ project, flag, env, config, canWrite, draft, setDraft }:
       if (!overtaken) {
         const fresh = await mutate<Flag[]>(flagsKey(project));
         const now = fresh?.find((f) => f.key === flag.key)?.environments[env.key];
-        if (now && edited.some((field) => !same(base[field], now[field]))) return;
+        if (now && conflict(now)) return;
       }
       await updateFlagConfig(mutate, project, flag.key, env.key, draft);
       // O que mudou enquanto salvava continua no rascunho.
