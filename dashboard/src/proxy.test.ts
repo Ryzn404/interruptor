@@ -33,4 +33,11 @@ describe("proxy", () => {
   it("a tela de login passa sem cookie", () => {
     expect(proxy(request("/login")).headers.get("x-middleware-next")).toBe("1");
   });
+
+  it("quem já entrou não vê a tela de login: vai para a página pedida ou para o começo", () => {
+    const target = (path: string) => proxy(request(path, "interruptor_token=abc")).headers.get("location");
+    expect(target("/login")).toBe("http://painel.local/");
+    expect(target("/login?next=%2Fp%2Floja%2Fflags%3Fenv%3Dstaging")).toBe("http://painel.local/p/loja/flags?env=staging");
+    expect(target("/login?next=https%3A%2F%2Foutro.site%2Fp")).toBe("http://painel.local/");
+  });
 });
