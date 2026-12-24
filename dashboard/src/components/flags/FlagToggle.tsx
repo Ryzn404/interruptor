@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useSWRConfig } from "swr";
 import { errorMessage, updateFlagConfig } from "@/lib/flag-mutations";
 import type { EnvironmentSummary, Flag } from "@/lib/types";
@@ -17,7 +17,8 @@ interface FlagToggleProps {
 /** Vai numa linha `flex flex-wrap`: o erro ocupa a linha de baixo inteira, sem espremer o nome da flag. */
 export function FlagToggle({ project, flag, env, canWrite }: FlagToggleProps) {
   const { mutate } = useSWRConfig();
-  const [error, setError] = useState<string | null>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const [failure, setFailure] = useState<{ wanted: boolean; reason: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const enabled = flag.environments[env.key]?.enabled ?? false;
 
@@ -25,22 +26,29 @@ export function FlagToggle({ project, flag, env, canWrite }: FlagToggleProps) {
     // Não usamos `disabled` para o foco do teclado não sumir.
     if (busy) return;
     setBusy(true);
-    setError(null);
+    setFailure(null);
     try {
       await updateFlagConfig(mutate, project, flag.key, env.key, { enabled: next });
     } catch (e) {
-      setError(errorMessage(e));
+      setFailure({ wanted: next, reason: errorMessage(e) });
     } finally {
       setBusy(false);
     }
   }
 
+  function dismiss() {
+    setFailure(null);
+    // O botão some junto com o aviso, e o foco iria para o começo da página.
+    toggle.current?.focus();
+  }
+
   return (
     <>
-      <Switch checked={enabled} onChange={change} disabled={!canWrite} busy={busy} label={`${flag.name} em ${env.name}`} />
-      {error && (
+      <Switch ref={toggle} checked={enabled} onChange={change} disabled={!canWrite} busy={busy} label={`${flag.name} em ${env.name}`} />
+      {/* Com a flag já no estado pedido, o erro não vale mais: a resposta se perdeu ou outra pessoa fez a mudança. */}
+      {failure && failure.wanted !== enabled && (
         <div className="basis-full">
-          <ErrorNote>{error}</ErrorNote>
+          <ErrorNote onClose={dismiss}>{failure.reason}</ErrorNote>
         </div>
       )}
     </>

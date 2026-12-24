@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
@@ -34,14 +34,17 @@ const json = (status: number, body: unknown, type = "application/json") =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": type } });
 
 let patch: Mock<(url: string, init: RequestInit) => Promise<Response>>;
+/** O que o servidor tem guardado. */
+let enabled: boolean;
 
 beforeEach(() => {
+  enabled = false;
   patch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
   vi.stubGlobal(
     "fetch",
     vi.fn((url: string, init?: RequestInit) => {
       if (init?.method === "PATCH") return patch(url, init);
-      return Promise.resolve(json(200, [flag]));
+      return Promise.resolve(json(200, [{ ...flag, environments: { production: { ...flag.environments.production, enabled } } }]));
     }),
   );
 });
@@ -86,6 +89,27 @@ describe("FlagToggle", () => {
     await userEvent.click(await screen.findByRole("switch"));
     expect((await screen.findByRole("alert")).textContent).toBe("Não foi possível falar com o servidor.");
     await waitFor(() => expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("false"));
+  });
+
+  it("dá para fechar o aviso de erro, e o foco volta para o interruptor", async () => {
+    patch.mockRejectedValue(new TypeError("Failed to fetch"));
+    renderHost();
+    await userEvent.click(await screen.findByRole("switch"));
+    await screen.findByRole("alert");
+    await userEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("switch"));
+  });
+
+  it("o erro some quando a flag chega ao estado pedido, como numa resposta que se perdeu depois de gravar", async () => {
+    patch.mockRejectedValue(new TypeError("Failed to fetch"));
+    renderHost();
+    await userEvent.click(await screen.findByRole("switch"));
+    await screen.findByRole("alert");
+    enabled = true;
+    act(() => void window.dispatchEvent(new Event("online")));
+    await waitFor(() => expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("true"));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("ignora novos cliques enquanto o PATCH da mesma flag não voltou, sem usar disabled", async () => {

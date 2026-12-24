@@ -1,6 +1,9 @@
 "use client";
 
+import type { Ref } from "react";
+
 interface SwitchProps {
+  ref?: Ref<HTMLButtonElement>;
   checked: boolean;
   onChange: (next: boolean) => void;
   label: string;
@@ -8,9 +11,10 @@ interface SwitchProps {
   busy?: boolean;
 }
 
-export function Switch({ checked, onChange, label, disabled, busy }: SwitchProps) {
+export function Switch({ ref, checked, onChange, label, disabled, busy }: SwitchProps) {
   return (
     <button
+      ref={ref}
       type="button"
       role="switch"
       aria-checked={checked}
