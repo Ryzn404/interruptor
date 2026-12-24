@@ -144,6 +144,34 @@ describe("FlagsPage", () => {
     expect(await screen.findByRole("link", { name: "Frete" })).toBeTruthy();
   });
 
+  it("se criar falha depois que o diálogo foi fechado, ele volta com o motivo e com o que foi digitado", async () => {
+    let fail = () => {};
+    const answer = backend().getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(((url: string, init?: RequestInit) =>
+      init?.method === "POST"
+        ? new Promise<Response>((resolve) => (fail = () => resolve(json(409, { detail: "Já existe uma flag com a chave a neste projeto." }))))
+        : answer(url, init)) as typeof fetch);
+    const typed = () => ["Chave", "Nome", "Descrição"].map((label) => screen.getByLabelText<HTMLInputElement>(label).value);
+    mount();
+    await screen.findByRole("switch", { name: /Flag A/ });
+    await userEvent.click(screen.getByRole("button", { name: "Nova flag" }));
+    await userEvent.type(screen.getByLabelText("Chave"), "a");
+    await userEvent.type(screen.getByLabelText("Nome"), "Outra A");
+    await userEvent.type(screen.getByLabelText("Descrição"), "Teste");
+    await userEvent.click(screen.getByRole("button", { name: "Criar flag", hidden: true }));
+    fireEvent(screen.getByLabelText("Chave").closest("dialog")!, new Event("cancel"));
+    expect(screen.queryByLabelText("Chave")).toBeNull();
+
+    fail();
+    expect((await screen.findByRole("alert", { hidden: true })).textContent).toBe("Já existe uma flag com a chave a neste projeto.");
+    expect(typed()).toEqual(["a", "Outra A", "Teste"]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Cancelar", hidden: true }));
+    await userEvent.click(screen.getByRole("button", { name: "Nova flag" }));
+    expect(typed()).toEqual(["", "", ""]);
+    expect(screen.queryByRole("alert", { hidden: true })).toBeNull();
+  });
+
   it("projeto sem ambientes explica por que não há flags na tela", async () => {
     backend({ environments: [] });
     mount();

@@ -11,38 +11,53 @@ import { ErrorNote } from "@/components/ui/Notice";
 interface NewFlagDialogProps {
   project: string;
   open: boolean;
-  onClose: () => void;
+  setOpen: (open: boolean) => void;
   onCreated: () => void;
 }
 
-export function NewFlagDialog({ project, open, onClose, onCreated }: NewFlagDialogProps) {
+const BLANK = { key: "", name: "", description: "" };
+
+export function NewFlagDialog({ project, open, setOpen, onCreated }: NewFlagDialogProps) {
   const { mutate } = useSWRConfig();
+  const [sent, setSent] = useState(BLANK);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  /** Fechar não cancela o pedido em andamento: se ele falhar, o diálogo volta com o motivo e com o que foi enviado. */
+  function close() {
+    setOpen(false);
+    if (busy) return;
+    setSent(BLANK);
+    setError(null);
+  }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const flag = {
+      key: String(form.get("key")).trim(),
+      name: String(form.get("name")).trim(),
+      description: String(form.get("description") ?? "").trim(),
+    };
+    setSent(flag);
     setBusy(true);
     setError(null);
     try {
-      await createFlag(project, {
-        key: String(form.get("key")).trim(),
-        name: String(form.get("name")).trim(),
-        description: String(form.get("description") ?? "").trim(),
-      });
+      await createFlag(project, flag);
       await mutate(flagsKey(project));
       onCreated();
-      onClose();
+      setOpen(false);
+      setSent(BLANK);
     } catch (e) {
       setError(errorMessage(e));
+      setOpen(true);
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <Dialog open={open} onClose={onClose} title="Nova flag">
+    <Dialog open={open} onClose={close} title="Nova flag">
       <form onSubmit={submit} className="space-y-4">
         <div>
           <label htmlFor="flag-key" className="text-sm font-medium text-slate-700">
@@ -51,6 +66,7 @@ export function NewFlagDialog({ project, open, onClose, onCreated }: NewFlagDial
           <input
             id="flag-key"
             name="key"
+            defaultValue={sent.key}
             required
             {...exactText}
             maxLength={64}
@@ -65,17 +81,17 @@ export function NewFlagDialog({ project, open, onClose, onCreated }: NewFlagDial
           <label htmlFor="flag-name" className="text-sm font-medium text-slate-700">
             Nome
           </label>
-          <input id="flag-name" name="name" required maxLength={120} placeholder="Novo checkout" className={`${inputClass} mt-1`} />
+          <input id="flag-name" name="name" defaultValue={sent.name} required maxLength={120} placeholder="Novo checkout" className={`${inputClass} mt-1`} />
         </div>
         <div>
           <label htmlFor="flag-description" className="text-sm font-medium text-slate-700">
             Descrição
           </label>
-          <textarea id="flag-description" name="description" maxLength={500} rows={3} className={`${inputClass} mt-1`} />
+          <textarea id="flag-description" name="description" defaultValue={sent.description} maxLength={500} rows={3} className={`${inputClass} mt-1`} />
         </div>
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="flex justify-end gap-2">
-          <Button onClick={onClose}>Cancelar</Button>
+          <Button onClick={close}>Cancelar</Button>
           <Button type="submit" variant="primary" inactive={busy}>
             {busy ? "Criando…" : "Criar flag"}
           </Button>
