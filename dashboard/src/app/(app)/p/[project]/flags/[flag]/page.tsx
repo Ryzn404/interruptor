@@ -31,10 +31,11 @@ export default function FlagPage() {
   // Um rascunho por ambiente: trocar de aba não apaga a edição.
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
 
-  const environments = projects?.find((p) => p.key === project)?.environments ?? [];
-  const { env, query, choose } = useEnvChoice(environments);
   const flag = flags?.find((f) => f.key === flagKey);
-  const unsaved = flag ? Object.keys(drafts).filter((key) => Object.keys(drafts[key]).length > 0) : [];
+  // As duas listas não se atualizam juntas: um ambiente apagado pela API some da tela assim que sai de uma delas.
+  const environments = (projects?.find((p) => p.key === project)?.environments ?? []).filter((e) => !flag || flag.environments[e.key]);
+  const { env, query, choose } = useEnvChoice(environments);
+  const unsaved = flag ? environments.map((e) => e.key).filter((key) => Object.keys(drafts[key] ?? NO_EDITS).length > 0) : [];
   useUnsaved(unsaved.length > 0);
 
   function askDelete() {
@@ -94,22 +95,19 @@ export default function FlagPage() {
       {(error || projectsError) && <StaleNote />}
       {env ? <EnvTabs environments={environments} value={env.key} onChange={choose} unsaved={unsaved} /> : <NoEnvironments />}
 
-      {environments.map(
-        (e) =>
-          flag.environments[e.key] && (
-            <div key={e.key} hidden={e.key !== env?.key}>
-              <ConfigEditor
-                project={project}
-                flag={flag}
-                env={e}
-                config={flag.environments[e.key]}
-                canWrite={canWrite}
-                draft={drafts[e.key] ?? NO_EDITS}
-                setDraft={(next) => setDrafts((all) => ({ ...all, [e.key]: next(all[e.key] ?? NO_EDITS) }))}
-              />
-            </div>
-          ),
-      )}
+      {environments.map((e) => (
+        <div key={e.key} hidden={e.key !== env?.key}>
+          <ConfigEditor
+            project={project}
+            flag={flag}
+            env={e}
+            config={flag.environments[e.key]}
+            canWrite={canWrite}
+            draft={drafts[e.key] ?? NO_EDITS}
+            setDraft={(next) => setDrafts((all) => ({ ...all, [e.key]: next(all[e.key] ?? NO_EDITS) }))}
+          />
+        </div>
+      ))}
 
       <Dialog open={confirmDelete} onClose={() => setConfirmDelete(false)} title="Apagar flag?">
         <p className="text-sm text-slate-700">
