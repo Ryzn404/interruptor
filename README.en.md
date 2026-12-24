@@ -157,9 +157,9 @@ What happens underneath, in `sdk-js/src/client.ts`:
 
 | Part | Tests | Tools |
 |---|---|---|
-| Server | 185 | JUnit 5, AssertJ, MockMvc, H2 |
+| Server | 192 | JUnit 5, AssertJ, MockMvc, H2 |
 | SDK | 110 | Vitest, fake fetch and fake timers |
-| Dashboard | 172 | Vitest + Testing Library |
+| Dashboard | 190 | Vitest + Testing Library |
 
 ```bash
 cd server && ./mvnw test
