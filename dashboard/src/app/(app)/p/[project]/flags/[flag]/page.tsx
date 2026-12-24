@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import { useSWRConfig } from "swr";
 import { deleteFlag, flagsKey, useFlags, useProjects } from "@/lib/api";
 import { errorMessage, updateFlagConfig } from "@/lib/flag-mutations";
-import { useCanWrite, useEnvChoice } from "@/lib/hooks";
+import { useCanWrite, useEnvChoice, useOnScreen } from "@/lib/hooks";
 import { validateRules } from "@/lib/rules";
 import type { EnvironmentSummary, Flag, FlagConfig, FlagConfigPatch, Rule } from "@/lib/types";
 import { useUnsaved } from "@/lib/unsaved";
@@ -16,6 +16,7 @@ import { RulesEditor } from "@/components/flags/RulesEditor";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { EnvTabs } from "@/components/ui/EnvTabs";
+import { useMissedFailure } from "@/components/ui/MissedFailures";
 import { ErrorNote, Loading, NoEnvironments, StaleNote, WarningNote } from "@/components/ui/Notice";
 
 export default function FlagPage() {
@@ -28,6 +29,8 @@ export default function FlagPage() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const onScreen = useOnScreen();
+  const missed = useMissedFailure();
   // Um rascunho por ambiente: trocar de aba não apaga a edição.
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
 
@@ -50,12 +53,13 @@ export default function FlagPage() {
     try {
       await deleteFlag(project, flagKey);
       await mutate(flagsKey(project));
-      router.push(`/p/${project}/flags${query}`);
+      if (onScreen.current) router.push(`/p/${project}/flags${query}`);
     } catch (e) {
       setDeleteError(errorMessage(e));
       // O diálogo pode ter sido fechado no meio do pedido, e o motivo aparece nele.
       setConfirmDelete(true);
       setDeleting(false);
+      missed(`Falha ao apagar a flag ${flagKey}: ${errorMessage(e)}`);
     }
   }
 

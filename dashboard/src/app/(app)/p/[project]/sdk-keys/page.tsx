@@ -14,6 +14,7 @@ import { Button, inputClass } from "@/components/ui/Button";
 import { CopyButton } from "@/components/ui/CopyButton";
 import { Dialog } from "@/components/ui/Dialog";
 import { EnvTabs } from "@/components/ui/EnvTabs";
+import { useMissedFailure } from "@/components/ui/MissedFailures";
 import { ErrorNote, Loading, NoEnvironments, StaleNote } from "@/components/ui/Notice";
 
 export default function SdkKeysPage() {
@@ -45,6 +46,7 @@ function KeyPanel({ project, env }: { project: string; env: Environment }) {
   const [confirm, setConfirm] = useState(false);
   const [rotating, setRotating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const missed = useMissedFailure();
   const [kind, setKind] = useState<"node" | "react">("node");
   const [flagKey, setFlagKey] = useState("");
 
@@ -68,6 +70,7 @@ function KeyPanel({ project, env }: { project: string; env: Environment }) {
       setError(errorMessage(e));
       // O diálogo pode ter sido fechado no meio do pedido, e o motivo aparece nele.
       setConfirm(true);
+      missed(`Falha ao girar a chave de ${env.name}: ${errorMessage(e)}`);
     } finally {
       setRotating(false);
     }

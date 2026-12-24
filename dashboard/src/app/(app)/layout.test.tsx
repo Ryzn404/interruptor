@@ -1,7 +1,9 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useEffect } from "react";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { useMissedFailure } from "@/components/ui/MissedFailures";
 import { useUnsaved } from "@/lib/unsaved";
 import AppLayout from "./layout";
 
@@ -39,18 +41,40 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const renderLayout = (children: React.ReactNode = "conteúdo") =>
-  render(
-    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-      <AppLayout>{children}</AppLayout>
-    </SWRConfig>,
-  );
+const tree = (children: React.ReactNode) => (
+  <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+    <AppLayout>{children}</AppLayout>
+  </SWRConfig>
+);
+const renderLayout = (children: React.ReactNode = "conteúdo") => render(tree(children));
 function Editing() {
   useUnsaved(true);
   return null;
 }
 
 describe("AppLayout", () => {
+  it("as falhas de uma tela que já saiu ficam na próxima até serem fechadas, e o foco não se perde", async () => {
+    let missed!: (failure: string) => void;
+    function Asking() {
+      const report = useMissedFailure();
+      useEffect(() => {
+        missed = report;
+      });
+      return null;
+    }
+    const { rerender } = renderLayout(<Asking />);
+    act(() => missed("ainda na tela"));
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    rerender(tree("outra página"));
+    act(() => missed("primeira"));
+    act(() => missed("segunda"));
+    expect(screen.getByRole("alert").textContent).toBe("primeirasegunda");
+    await userEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("main").contains(document.activeElement)).toBe(true);
+  });
+
   it("Sair vai para o login quando o servidor apaga a sessão", async () => {
     logout.mockResolvedValue(new Response(null, { status: 204 }));
     renderLayout();
