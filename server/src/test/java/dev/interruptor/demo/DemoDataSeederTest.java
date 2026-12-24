@@ -1,6 +1,11 @@
 package dev.interruptor.demo;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.reset;
 
 import dev.interruptor.audit.AuditEventRepository;
 import dev.interruptor.evaluation.Rule;
@@ -10,12 +15,14 @@ import dev.interruptor.projects.ProjectService;
 import dev.interruptor.users.AppUser;
 import dev.interruptor.users.AppUserRepository;
 import dev.interruptor.users.Role;
+import dev.interruptor.users.UserService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /** Contexto próprio, com banco vazio, para ver o que o seeder cria na primeira subida. */
 @SpringBootTest
@@ -35,6 +42,8 @@ class DemoDataSeederTest {
     private AppUserRepository users;
     @Autowired
     private AuditEventRepository audit;
+    @MockitoSpyBean
+    private UserService accounts;
 
     @Test
     void criaProjetoEExatamenteCincoFlags() {
@@ -83,5 +92,21 @@ class DemoDataSeederTest {
         assertThat(projects.list()).hasSize(1);
         assertThat(flags.list("loja-exemplo")).hasSize(flagsBefore);
         assertThat(audit.count()).isEqualTo(eventsBefore);
+    }
+
+    /** Pela metade, os dados ficariam assim para sempre: na subida seguinte já existe um projeto, e nada mais é criado. */
+    @Test
+    void seFalharNoMeioNaoSobraNadaEAProximaSubidaCriaTudo() {
+        projects.delete("loja-exemplo");
+        users.delete(users.findByUsername("leitor").orElseThrow());
+        doThrow(new IllegalStateException("caiu no meio")).when(accounts).create(eq("leitor"), any(), any());
+
+        assertThatThrownBy(() -> seeder.run(null)).hasMessage("caiu no meio");
+        assertThat(projects.list()).isEmpty();
+
+        reset(accounts);
+        seeder.run(null);
+        assertThat(flags.list("loja-exemplo")).hasSize(5);
+        assertThat(users.existsByUsername("leitor")).isTrue();
     }
 }
