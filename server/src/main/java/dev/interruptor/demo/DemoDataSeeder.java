@@ -19,6 +19,7 @@ import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Dados de exemplo para o painel em desenvolvimento. Só semeia se ainda não existe nenhum projeto. */
 @Component
@@ -42,7 +43,9 @@ class DemoDataSeeder implements ApplicationRunner {
         this.properties = properties;
     }
 
+    /** Tudo ou nada: com o exemplo pela metade, a próxima subida acharia o projeto e não criaria o que falta. */
     @Override
+    @Transactional
     public void run(ApplicationArguments args) {
         if (!projects.list().isEmpty()) return;
 
