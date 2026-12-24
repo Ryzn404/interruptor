@@ -109,7 +109,7 @@ O `ConformanceTest` (JUnit, `@TestFactory`) e o `conformance.test.ts` (Vitest) l
 - Projetos: `/api/admin/projects`.
 - Ambientes: `/api/admin/projects/{projeto}/environments`, mais `POST .../environments/{env}/sdk-key` para girar a chave.
 - Flags: `/api/admin/projects/{projeto}/flags`, mais `PATCH .../flags/{flag}/environments/{env}`.
-- Auditoria: `/api/admin/projects/{projeto}/audit?flagKey=&before=&size=`, em que `before` é o `id` do último evento visto. `/api/admin/audit`, só ADMIN, mostra tudo, inclusive projetos apagados e usuários criados.
+- Auditoria: `/api/admin/projects/{projeto}/audit?flagKey=&before=&size=`, em que `before` é o `id` do último evento visto. `/audit/flags` lista as flags que têm histórico, inclusive as apagadas. `/api/admin/audit`, só ADMIN, mostra tudo, inclusive projetos apagados e usuários criados.
 - Usuários: `/api/admin/users`, só ADMIN.
 - GET exige ADMIN ou VIEWER, e mudanças exigem ADMIN. Os erros saem em `application/problem+json`, com mensagens em português, e um campo desconhecido ou de tipo errado dá 400 dizendo qual é.
 

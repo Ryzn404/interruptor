@@ -20,7 +20,7 @@ const event = (id: number, flagKey: string) => ({
 const flagStub = (key: string) => ({ key, name: `Flag ${key}`, description: "", createdAt: "2026-01-01T00:00:00Z", environments: {} });
 
 /** Duas por página, do mais novo para o mais antigo, como o servidor; o filtro por flag tem um evento só. */
-function backend(events = [event(3, "f3"), event(2, "f2"), event(1, "f1")], fail: { more?: boolean } = {}, flags = [flagStub("x")]) {
+function backend(events = [event(3, "f3"), event(2, "f2"), event(1, "f1")], fail: { more?: boolean; flags?: boolean } = {}, flags = [flagStub("x")], history: string[] = []) {
   const fetchMock = vi.fn((url: string) => {
     const parsed = new URL(url, "http://painel.local");
     if (parsed.pathname.endsWith("/audit")) {
@@ -30,7 +30,8 @@ function backend(events = [event(3, "f3"), event(2, "f2"), event(1, "f1")], fail
       const older = events.filter((e) => e.id < before);
       return Promise.resolve(json({ items: older.slice(0, 2), hasMore: older.length > 2 }));
     }
-    if (parsed.pathname.endsWith("/flags")) return Promise.resolve(json(flags));
+    if (parsed.pathname.endsWith("/audit/flags")) return Promise.resolve(json(history));
+    if (parsed.pathname.endsWith("/flags")) return Promise.resolve(fail.flags ? new Response("{}", { status: 502 }) : json(flags));
     return Promise.resolve(json([]));
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -110,6 +111,21 @@ describe("página de auditoria", () => {
     expect(screen.queryByRole("button", { name: "Carregar mais" })).toBeNull();
     expect(urls(fetchMock).some((u) => u.includes("flagKey=x"))).toBe(true);
     expect(urls(fetchMock).some((u) => u.includes("flagKey=x") && u.includes("before="))).toBe(false);
+  });
+
+  it("o filtro oferece também as flags apagadas, que só existem no histórico", async () => {
+    const fetchMock = backend(undefined, undefined, [flagStub("x")], ["antiga", "x"]);
+    await mount();
+    const filter = screen.getByLabelText<HTMLSelectElement>("Filtrar por flag");
+    expect([...filter.options].map((o) => o.text)).toEqual(["Todas as flags", "Flag x", "antiga (apagada)"]);
+    await userEvent.selectOptions(filter, "antiga");
+    expect(urls(fetchMock).some((u) => u.includes("flagKey=antiga"))).toBe(true);
+  });
+
+  it("sem a lista de flags, o filtro não chama de apagada uma flag que pode existir", async () => {
+    backend(undefined, { flags: true }, undefined, ["x"]);
+    await mount();
+    expect([...screen.getByLabelText<HTMLSelectElement>("Filtrar por flag").options].map((o) => o.text)).toEqual(["Todas as flags"]);
   });
 
   it("se a flag do filtro é apagada em outra tela, o seletor continua dizendo o que a lista mostra", async () => {
