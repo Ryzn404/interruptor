@@ -1,8 +1,16 @@
-export function ErrorNote({ children }: { children: React.ReactNode }) {
+/** `onClose` é para o erro que nada mais na tela faria sumir. */
+export function ErrorNote({ children, onClose }: { children: React.ReactNode; onClose?: () => void }) {
   return (
-    <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 wrap-anywhere">
-      {children}
-    </p>
+    <div className="flex items-start justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+      <p role="alert" className="min-w-0 wrap-anywhere">
+        {children}
+      </p>
+      {onClose && (
+        <button type="button" onClick={onClose} className="-my-0.5 min-h-6 shrink-0 rounded font-medium underline focus-visible:outline-2 focus-visible:outline-emerald-600">
+          Fechar
+        </button>
+      )}
+    </div>
   );
 }
 
