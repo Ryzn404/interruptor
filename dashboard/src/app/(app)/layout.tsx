@@ -7,6 +7,7 @@ import { useMe, useProjects } from "@/lib/api";
 import { useCentered } from "@/lib/hooks";
 import { confirmLeave, leaveTo } from "@/lib/unsaved";
 import { Button } from "@/components/ui/Button";
+import { MissedFailures } from "@/components/ui/MissedFailures";
 import { ErrorNote } from "@/components/ui/Notice";
 
 const SECTIONS = [
@@ -121,7 +122,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         )}
       </aside>
       <main className="min-w-0 flex-1 p-4 md:p-8">
-        {unknown ? <p className="text-sm text-slate-700">Projeto não encontrado. Escolha outro no menu.</p> : children}
+        <MissedFailures>{unknown ? <p className="text-sm text-slate-700">Projeto não encontrado. Escolha outro no menu.</p> : children}</MissedFailures>
       </main>
     </div>
   );

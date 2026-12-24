@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MissedFailures } from "@/components/ui/MissedFailures";
 import type { Flag, FlagConfig } from "@/lib/types";
 import FlagPage from "./page";
 
@@ -35,8 +36,9 @@ interface Options {
   /** Segura a resposta do PATCH até o teste liberar. */
   patchGate?: Promise<void>;
   deletes?: number;
-  /** Segura a resposta do DELETE até o teste liberar, e então falha. */
+  /** Segura a resposta do DELETE até o teste liberar. */
   deleteGate?: Promise<void>;
+  deleteFails?: boolean;
   sessionEnded?: boolean;
   /** Ambiente apagado pela API, que some das flags e dos projetos ou, por um instante, só das flags. */
   gone?: { env: string; onlyFromFlags?: boolean };
@@ -50,10 +52,8 @@ function backend(server: { config: Partial<FlagConfig> }, opts: Options = {}) {
     vi.fn(async (url: string, init?: RequestInit) => {
       if (opts.sessionEnded) return json(401, { detail: "Autenticação necessária." });
       if (init?.method === "DELETE") {
-        if (opts.deleteGate) {
-          await opts.deleteGate;
-          return json(502, { detail: "fora do ar" });
-        }
+        await opts.deleteGate;
+        if (opts.deleteFails) return json(502, { detail: "fora do ar" });
         opts.deletes = (opts.deletes ?? 0) + 1;
         const status = deleted ? 404 : 204;
         deleted = true;
@@ -84,13 +84,15 @@ const settle = () =>
   act(async () => {
     await new Promise((r) => setTimeout(r, 60));
   });
+const tree = (page: React.ReactNode) => (
+  <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, focusThrottleInterval: 0, shouldRetryOnError: false }}>
+    <MissedFailures>{page}</MissedFailures>
+  </SWRConfig>
+);
 const mount = async () => {
-  render(
-    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, focusThrottleInterval: 0, shouldRetryOnError: false }}>
-      <FlagPage />
-    </SWRConfig>,
-  );
+  const view = render(tree(<FlagPage />));
   await settle();
+  return view;
 };
 const slider = () => (screen.getByRole("slider") as HTMLInputElement).value;
 const saveButton = () => screen.getByRole("button", { name: "Salvar" }) as HTMLButtonElement;
@@ -346,7 +348,7 @@ describe("página da flag", () => {
 
   it("se apagar falha depois que o diálogo foi fechado, ele volta com o motivo", async () => {
     let release!: () => void;
-    backend({ config: {} }, { deleteGate: new Promise((r) => (release = r)) });
+    backend({ config: {} }, { deleteFails: true, deleteGate: new Promise((r) => (release = r)) });
     await mount();
     fireEvent.click(screen.getByRole("button", { name: "Apagar flag" }));
     fireEvent.click(screen.getByText("Apagar"));
@@ -357,6 +359,23 @@ describe("página da flag", () => {
     await settle();
     expect(screen.getByText("Apagar")).toBeTruthy();
     expect(screen.getByRole("alert", { hidden: true }).textContent).toBe("fora do ar");
+  });
+
+  it.each([
+    { deleteFails: true, alert: "Falha ao apagar a flag a: fora do ar" },
+    { deleteFails: false, alert: undefined },
+  ])("quem apaga e vai para outra página fica nela, e só é avisado se falhar: %o", async ({ deleteFails, alert }) => {
+    let release!: () => void;
+    backend({ config: {} }, { deleteFails, deleteGate: new Promise((r) => (release = r)) });
+    const { rerender } = await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Apagar flag" }));
+    fireEvent.click(screen.getByText("Apagar"));
+    rerender(tree(<p>Outra página</p>));
+
+    release();
+    await settle();
+    expect(screen.queryByRole("alert")?.textContent).toBe(alert);
+    expect(push).not.toHaveBeenCalled();
   });
 
   it("clique duplo em Apagar manda um pedido só e volta para a lista sem mostrar erro", async () => {

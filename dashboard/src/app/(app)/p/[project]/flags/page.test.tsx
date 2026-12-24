@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MissedFailures } from "@/components/ui/MissedFailures";
 import type { Flag } from "@/lib/types";
 import FlagsPage from "./page";
 
@@ -49,12 +50,12 @@ const settle = () =>
   act(async () => {
     await new Promise((r) => setTimeout(r, 50));
   });
-const mount = () =>
-  render(
-    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
-      <FlagsPage />
-    </SWRConfig>,
-  );
+const tree = (page: React.ReactNode) => (
+  <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
+    <MissedFailures>{page}</MissedFailures>
+  </SWRConfig>
+);
+const mount = () => render(tree(<FlagsPage />));
 
 afterEach(() => {
   cleanup();
@@ -170,6 +171,22 @@ describe("FlagsPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Nova flag" }));
     expect(typed()).toEqual(["", "", ""]);
     expect(screen.queryByRole("alert", { hidden: true })).toBeNull();
+  });
+
+  it("se criar falha depois que a pessoa foi para outra página, o motivo aparece nela", async () => {
+    let fail = () => {};
+    const answer = backend().getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(((url: string, init?: RequestInit) =>
+      init?.method === "POST" ? new Promise<Response>((resolve) => (fail = () => resolve(json(502, { detail: "fora do ar" })))) : answer(url, init)) as typeof fetch);
+    const { rerender } = mount();
+    await screen.findByRole("switch", { name: /Flag A/ });
+    await userEvent.click(screen.getByRole("button", { name: "Nova flag" }));
+    await userEvent.type(screen.getByLabelText("Chave"), "frete");
+    await userEvent.type(screen.getByLabelText("Nome"), "Frete");
+    await userEvent.click(screen.getByRole("button", { name: "Criar flag", hidden: true }));
+    rerender(tree(<p>Outra página</p>));
+    fail();
+    expect((await screen.findByRole("alert")).textContent).toBe("Falha ao criar a flag frete: fora do ar");
   });
 
   it("projeto sem ambientes explica por que não há flags na tela", async () => {

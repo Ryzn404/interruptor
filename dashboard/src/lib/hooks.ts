@@ -14,6 +14,18 @@ const never = () => () => {};
 /** `false` no HTML que vem do servidor e `true` quando o JavaScript assume a página. */
 export const useHydrated = () => useSyncExternalStore(never, () => true, () => false);
 
+/** `current` diz se o componente ainda está na tela: quem espera um pedido pode ter saído antes da resposta. */
+export function useOnScreen() {
+  const onScreen = useRef(false);
+  useEffect(() => {
+    onScreen.current = true;
+    return () => {
+      onScreen.current = false;
+    };
+  }, []);
+  return onScreen;
+}
+
 /** Numa fileira que rola, como as abas no celular, traz o item escolhido para o meio. */
 export function useCentered<E extends HTMLElement>(chosen: string) {
   const ref = useRef<E>(null);

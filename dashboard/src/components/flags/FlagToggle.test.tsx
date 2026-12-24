@@ -2,6 +2,7 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { MissedFailures } from "@/components/ui/MissedFailures";
 import { useFlags } from "@/lib/api";
 import type { Flag } from "@/lib/types";
 import { FlagToggle } from "./FlagToggle";
@@ -22,13 +23,12 @@ function Host({ canWrite = true }: { canWrite?: boolean }) {
   return <FlagToggle project="loja" flag={data[0]} env={{ key: "production", name: "Produção" }} canWrite={canWrite} />;
 }
 
-function renderHost(canWrite = true) {
-  return render(
-    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-      <Host canWrite={canWrite} />
-    </SWRConfig>,
-  );
-}
+const tree = (page: React.ReactNode) => (
+  <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+    <MissedFailures>{page}</MissedFailures>
+  </SWRConfig>
+);
+const renderHost = (canWrite = true) => render(tree(<Host canWrite={canWrite} />));
 
 const json = (status: number, body: unknown, type = "application/json") =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": type } });
@@ -110,6 +110,16 @@ describe("FlagToggle", () => {
     act(() => void window.dispatchEvent(new Event("online")));
     await waitFor(() => expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("true"));
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("a falha que chega depois que a pessoa saiu da tela aparece onde ela estiver", async () => {
+    let fail!: () => void;
+    patch.mockReturnValue(new Promise<Response>((_, reject) => (fail = () => reject(new TypeError("Failed to fetch")))));
+    const { rerender } = renderHost();
+    await userEvent.click(await screen.findByRole("switch"));
+    rerender(tree(<p>Outra página</p>));
+    fail();
+    expect((await screen.findByRole("alert")).textContent).toBe("Falha ao ligar a flag Novo checkout em Produção: Não foi possível falar com o servidor.");
   });
 
   it("ignora novos cliques enquanto o PATCH da mesma flag não voltou, sem usar disabled", async () => {

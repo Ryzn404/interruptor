@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MissedFailures } from "@/components/ui/MissedFailures";
 import SdkKeysPage from "./page";
 
 vi.mock("next/navigation", async () => ({ ...(await import("@/test/navigation")), useParams: () => ({ project: "loja" }) }));
@@ -33,7 +34,9 @@ const settle = () =>
 const mount = async () => {
   render(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, focusThrottleInterval: 0 }}>
-      <SdkKeysPage />
+      <MissedFailures>
+        <SdkKeysPage />
+      </MissedFailures>
     </SWRConfig>,
   );
   await settle();
@@ -82,6 +85,21 @@ describe("Chaves de SDK", () => {
     release();
     await settle();
     expect(screen.getByText("Tente de novo.")).toBeTruthy();
+  });
+
+  it("se girar falha depois de trocar de aba, o aviso diz de qual ambiente era a chave", async () => {
+    let release!: () => void;
+    backend({ environments: both, rotateFails: true, rotateGate: new Promise((r) => (release = r)) });
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Girar chave" }));
+    fireEvent.click(screen.getAllByText("Girar chave")[1]);
+    fireEvent.click(screen.getByText("Cancelar"));
+    fireEvent.click(screen.getByRole("button", { name: "Produção" }));
+
+    release();
+    await settle();
+    expect(screen.queryByRole("alert")?.textContent).toBe("Falha ao girar a chave de Homologação: Tente de novo.");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("se o ambiente escolhido foi apagado, mostra o que sobrou", async () => {

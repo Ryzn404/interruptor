@@ -6,6 +6,7 @@ import { createFlag, flagsKey } from "@/lib/api";
 import { errorMessage } from "@/lib/flag-mutations";
 import { Button, exactText, inputClass } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
+import { useMissedFailure } from "@/components/ui/MissedFailures";
 import { ErrorNote } from "@/components/ui/Notice";
 
 interface NewFlagDialogProps {
@@ -22,6 +23,7 @@ export function NewFlagDialog({ project, open, setOpen, onCreated }: NewFlagDial
   const [sent, setSent] = useState(BLANK);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const missed = useMissedFailure();
 
   /** Fechar não cancela o pedido em andamento: se ele falhar, o diálogo volta com o motivo e com o que foi enviado. */
   function close() {
@@ -51,6 +53,7 @@ export function NewFlagDialog({ project, open, setOpen, onCreated }: NewFlagDial
     } catch (e) {
       setError(errorMessage(e));
       setOpen(true);
+      missed(`Falha ao criar a flag ${flag.key}: ${errorMessage(e)}`);
     } finally {
       setBusy(false);
     }

@@ -5,6 +5,7 @@ import { useSWRConfig } from "swr";
 import { errorMessage, updateFlagConfig } from "@/lib/flag-mutations";
 import type { EnvironmentSummary, Flag } from "@/lib/types";
 import { Switch } from "@/components/ui/Switch";
+import { useMissedFailure } from "@/components/ui/MissedFailures";
 import { ErrorNote } from "@/components/ui/Notice";
 
 interface FlagToggleProps {
@@ -20,6 +21,7 @@ export function FlagToggle({ project, flag, env, canWrite }: FlagToggleProps) {
   const toggle = useRef<HTMLButtonElement>(null);
   const [failure, setFailure] = useState<{ wanted: boolean; reason: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const missed = useMissedFailure();
   const enabled = flag.environments[env.key]?.enabled ?? false;
 
   async function change(next: boolean) {
@@ -30,7 +32,9 @@ export function FlagToggle({ project, flag, env, canWrite }: FlagToggleProps) {
     try {
       await updateFlagConfig(mutate, project, flag.key, env.key, { enabled: next });
     } catch (e) {
-      setFailure({ wanted: next, reason: errorMessage(e) });
+      const reason = errorMessage(e);
+      setFailure({ wanted: next, reason });
+      missed(`Falha ao ${next ? "ligar" : "desligar"} a flag ${flag.name} em ${env.name}: ${reason}`);
     } finally {
       setBusy(false);
     }
