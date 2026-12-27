@@ -46,7 +46,8 @@ function KeyPanel({ project, env }: { project: string; env: Environment }) {
   const [confirm, setConfirm] = useState(false);
   const [rotating, setRotating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const missed = useMissedFailure();
+  const failed = (reason: string) => `Falha ao girar a chave de ${env.name}: ${reason}`;
+  const missed = useMissedFailure(confirm && error ? failed(error) : null);
   const [kind, setKind] = useState<"node" | "react">("node");
   const [flagKey, setFlagKey] = useState("");
 
@@ -70,7 +71,7 @@ function KeyPanel({ project, env }: { project: string; env: Environment }) {
       setError(errorMessage(e));
       // O diálogo pode ter sido fechado no meio do pedido, e o motivo aparece nele.
       setConfirm(true);
-      missed(`Falha ao girar a chave de ${env.name}: ${errorMessage(e)}`);
+      missed(failed(errorMessage(e)));
     } finally {
       setRotating(false);
     }

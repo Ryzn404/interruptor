@@ -1,5 +1,5 @@
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { useMe } from "./api";
 import type { EnvironmentSummary } from "./types";
 
@@ -17,7 +17,7 @@ export const useHydrated = () => useSyncExternalStore(never, () => true, () => f
 /** `current` diz se o componente ainda está na tela: quem espera um pedido pode ter saído antes da resposta. */
 export function useOnScreen() {
   const onScreen = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     onScreen.current = true;
     return () => {
       onScreen.current = false;

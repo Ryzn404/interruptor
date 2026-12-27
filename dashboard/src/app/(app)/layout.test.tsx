@@ -56,7 +56,7 @@ describe("AppLayout", () => {
   it("as falhas de uma tela que já saiu ficam na próxima até serem fechadas, e o foco não se perde", async () => {
     let missed!: (failure: string) => void;
     function Asking() {
-      const report = useMissedFailure();
+      const report = useMissedFailure(null);
       useEffect(() => {
         missed = report;
       });

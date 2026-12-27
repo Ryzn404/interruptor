@@ -82,7 +82,7 @@ describe("FlagsPage", () => {
     expect((screen.getByRole("button", { name: "Nova flag" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("o erro de um ambiente não continua ao trocar de aba", async () => {
+  it("ao trocar de aba, o erro que mal apareceu continua, com o nome do ambiente dele", async () => {
     backend({ patch: () => Promise.resolve(json(403, { detail: "Seu papel não permite esta ação." }, "application/problem+json")) });
     mount();
     await waitFor(() => expect((screen.getByRole("switch", { name: /Flag A/ }) as HTMLButtonElement).disabled).toBe(false));
@@ -90,7 +90,7 @@ describe("FlagsPage", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Seu papel não permite esta ação.");
 
     await userEvent.click(screen.getByRole("button", { name: "Staging" }));
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toBe("Falha ao ligar a flag Flag A em Produção: Seu papel não permite esta ação.");
   });
 
   it("avisa quando a lista de projetos falha, em vez de ficar em branco", async () => {
@@ -173,7 +173,7 @@ describe("FlagsPage", () => {
     expect(screen.queryByRole("alert", { hidden: true })).toBeNull();
   });
 
-  it("se criar falha depois que a pessoa foi para outra página, o motivo aparece nela", async () => {
+  it.each(["antes", "depois"])("se criar falha pouco %s de a página trocar, o motivo aparece na outra", async (when) => {
     let fail = () => {};
     const answer = backend().getMockImplementation()!;
     vi.mocked(fetch).mockImplementation(((url: string, init?: RequestInit) =>
@@ -184,6 +184,10 @@ describe("FlagsPage", () => {
     await userEvent.type(screen.getByLabelText("Chave"), "frete");
     await userEvent.type(screen.getByLabelText("Nome"), "Frete");
     await userEvent.click(screen.getByRole("button", { name: "Criar flag", hidden: true }));
+    if (when === "antes") {
+      fail();
+      await screen.findByRole("alert", { hidden: true });
+    }
     rerender(tree(<p>Outra página</p>));
     fail();
     expect((await screen.findByRole("alert")).textContent).toBe("Falha ao criar a flag frete: fora do ar");

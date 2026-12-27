@@ -8,6 +8,11 @@ import { Switch } from "@/components/ui/Switch";
 import { useMissedFailure } from "@/components/ui/MissedFailures";
 import { ErrorNote } from "@/components/ui/Notice";
 
+interface Failure {
+  wanted: boolean;
+  reason: string;
+}
+
 interface FlagToggleProps {
   project: string;
   flag: Flag;
@@ -19,10 +24,13 @@ interface FlagToggleProps {
 export function FlagToggle({ project, flag, env, canWrite }: FlagToggleProps) {
   const { mutate } = useSWRConfig();
   const toggle = useRef<HTMLButtonElement>(null);
-  const [failure, setFailure] = useState<{ wanted: boolean; reason: string } | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
-  const missed = useMissedFailure();
   const enabled = flag.environments[env.key]?.enabled ?? false;
+  // Com a flag já no estado pedido, o erro não vale mais: a resposta se perdeu ou outra pessoa fez a mudança.
+  const showing = failure && failure.wanted !== enabled ? failure : null;
+  const describe = ({ wanted, reason }: Failure) => `Falha ao ${wanted ? "ligar" : "desligar"} a flag ${flag.name} em ${env.name}: ${reason}`;
+  const missed = useMissedFailure(showing && describe(showing));
 
   async function change(next: boolean) {
     // Não usamos `disabled` para o foco do teclado não sumir.
@@ -32,9 +40,9 @@ export function FlagToggle({ project, flag, env, canWrite }: FlagToggleProps) {
     try {
       await updateFlagConfig(mutate, project, flag.key, env.key, { enabled: next });
     } catch (e) {
-      const reason = errorMessage(e);
-      setFailure({ wanted: next, reason });
-      missed(`Falha ao ${next ? "ligar" : "desligar"} a flag ${flag.name} em ${env.name}: ${reason}`);
+      const failed = { wanted: next, reason: errorMessage(e) };
+      setFailure(failed);
+      missed(describe(failed));
     } finally {
       setBusy(false);
     }
@@ -49,10 +57,9 @@ export function FlagToggle({ project, flag, env, canWrite }: FlagToggleProps) {
   return (
     <>
       <Switch ref={toggle} checked={enabled} onChange={change} disabled={!canWrite} busy={busy} label={`${flag.name} em ${env.name}`} />
-      {/* Com a flag já no estado pedido, o erro não vale mais: a resposta se perdeu ou outra pessoa fez a mudança. */}
-      {failure && failure.wanted !== enabled && (
+      {showing && (
         <div className="basis-full">
-          <ErrorNote onClose={dismiss}>{failure.reason}</ErrorNote>
+          <ErrorNote onClose={dismiss}>{showing.reason}</ErrorNote>
         </div>
       )}
     </>

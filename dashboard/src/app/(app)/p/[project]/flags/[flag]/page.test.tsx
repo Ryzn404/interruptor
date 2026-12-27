@@ -410,6 +410,21 @@ describe("página da flag", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { closed: false, alert: "Falha ao apagar a flag a: fora do ar" },
+    { closed: true, alert: undefined },
+  ])("a falha ao apagar que mal apareceu vai para a outra página, a menos que a pessoa a tenha fechado: %o", async ({ closed, alert }) => {
+    backend({ config: {} }, { deleteFails: true });
+    const { rerender } = await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Apagar flag" }));
+    fireEvent.click(screen.getByText("Apagar"));
+    await settle();
+    expect(screen.getByRole("alert", { hidden: true }).textContent).toBe("fora do ar");
+    if (closed) fireEvent.click(screen.getByText("Cancelar"));
+    rerender(tree(<p>Outra página</p>));
+    expect(screen.queryByRole("alert")?.textContent).toBe(alert);
+  });
+
   it("clique duplo em Apagar manda um pedido só e volta para a lista sem mostrar erro", async () => {
     const opts: Options = {};
     backend({ config: {} }, opts);

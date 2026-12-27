@@ -102,6 +102,21 @@ describe("Chaves de SDK", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it.each([
+    { closed: false, alert: "Falha ao girar a chave de Homologação: Tente de novo." },
+    { closed: true, alert: undefined },
+  ])("a falha ao girar que mal apareceu continua ao trocar de aba, a menos que a pessoa a tenha fechado: %o", async ({ closed, alert }) => {
+    backend({ environments: both, rotateFails: true });
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Girar chave" }));
+    fireEvent.click(screen.getAllByText("Girar chave")[1]);
+    await settle();
+    expect(screen.getByText("Tente de novo.")).toBeTruthy();
+    if (closed) fireEvent.click(screen.getByText("Cancelar"));
+    fireEvent.click(screen.getByText("Produção"));
+    expect(screen.queryByRole("alert")?.textContent).toBe(alert);
+  });
+
   it("se o ambiente escolhido foi apagado, mostra o que sobrou", async () => {
     window.history.replaceState(null, "", "/?env=production");
     const server = { environments: both };

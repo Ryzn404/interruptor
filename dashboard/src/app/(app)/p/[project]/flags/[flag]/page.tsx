@@ -30,7 +30,8 @@ export default function FlagPage() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const onScreen = useOnScreen();
-  const missed = useMissedFailure();
+  const failed = (reason: string) => `Falha ao apagar a flag ${flagKey}: ${reason}`;
+  const missed = useMissedFailure(confirmDelete && deleteError ? failed(deleteError) : null);
   // Um rascunho por ambiente: trocar de aba não apaga a edição.
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
 
@@ -59,7 +60,7 @@ export default function FlagPage() {
       // O diálogo pode ter sido fechado no meio do pedido, e o motivo aparece nele.
       setConfirmDelete(true);
       setDeleting(false);
-      missed(`Falha ao apagar a flag ${flagKey}: ${errorMessage(e)}`);
+      missed(failed(errorMessage(e)));
     }
   }
 

@@ -51,6 +51,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -120,6 +121,37 @@ describe("FlagToggle", () => {
     rerender(tree(<p>Outra página</p>));
     fail();
     expect((await screen.findByRole("alert")).textContent).toBe("Falha ao ligar a flag Novo checkout em Produção: Não foi possível falar com o servidor.");
+  });
+
+  it("a falha que mal apareceu quando a página trocou continua na outra", async () => {
+    patch.mockRejectedValue(new TypeError("Failed to fetch"));
+    const { rerender } = renderHost();
+    await userEvent.click(await screen.findByRole("switch"));
+    await screen.findByRole("alert");
+    rerender(tree(<p>Outra página</p>));
+    expect(screen.getByRole("alert").textContent).toBe("Falha ao ligar a flag Novo checkout em Produção: Não foi possível falar com o servidor.");
+  });
+
+  it.each([
+    ["fechada", async () => void (await userEvent.click(screen.getByRole("button", { name: "Fechar" })))],
+    ["vista por 5 segundos", () => Promise.resolve(void vi.setSystemTime(Date.now() + 5000))],
+    [
+      "que deixou de valer",
+      async () => {
+        enabled = true;
+        act(() => void window.dispatchEvent(new Event("online")));
+        await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+      },
+    ],
+  ])("a falha %s não vai junto para a outra página", async (_, before) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    patch.mockRejectedValue(new TypeError("Failed to fetch"));
+    const { rerender } = renderHost();
+    await userEvent.click(await screen.findByRole("switch"));
+    await screen.findByRole("alert");
+    await before();
+    rerender(tree(<p>Outra página</p>));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("ignora novos cliques enquanto o PATCH da mesma flag não voltou, sem usar disabled", async () => {

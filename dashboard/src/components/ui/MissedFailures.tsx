@@ -1,12 +1,15 @@
 "use client";
 
-import { createContext, use, useCallback, useRef, useState, type ReactNode } from "react";
+import { createContext, use, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useOnScreen } from "@/lib/hooks";
 import { ErrorNote } from "./Notice";
 
 const Report = createContext<(failure: string) => void>(() => {});
 
-/** Mostra, na página em que a pessoa estiver, as falhas de pedidos cuja tela ela deixou antes da resposta. */
+/** Tempo na tela para uma falha contar como vista. */
+const SEEN_MS = 5000;
+
+/** Mostra, na página em que a pessoa estiver, as falhas de pedidos cuja tela ela deixou antes de poder vê-las. */
 export function MissedFailures({ children }: { children: ReactNode }) {
   const [failures, setFailures] = useState<string[]>([]);
   const report = useCallback((failure: string) => setFailures((all) => [...all, failure]), []);
@@ -38,10 +41,23 @@ export function MissedFailures({ children }: { children: ReactNode }) {
   );
 }
 
-/** A função devolvida só avisa se o componente já saiu da tela. Enquanto está nela, ele mesmo mostra a falha. */
-export function useMissedFailure() {
+/**
+ * Enquanto está na tela, o componente mostra a própria falha, e `showing` diz qual é. Ela vai para o aviso do topo se
+ * chega depois que ele saiu, pela função devolvida, ou se mal tinha aparecido: a troca de página podia já estar a caminho.
+ */
+export function useMissedFailure(showing: string | null) {
   const report = use(Report);
   const onScreen = useOnScreen();
+  const last = useRef<{ failure: string; since: number } | null>(null);
+  useLayoutEffect(() => {
+    last.current = showing ? { failure: showing, since: Date.now() } : null;
+  }, [showing]);
+  useLayoutEffect(
+    () => () => {
+      if (last.current && Date.now() - last.current.since < SEEN_MS) report(last.current.failure);
+    },
+    [report],
+  );
   return (failure: string) => {
     if (!onScreen.current) report(failure);
   };
