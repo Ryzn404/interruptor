@@ -106,6 +106,51 @@ describe("updateFlagConfig", () => {
     expect(server.state).toEqual({ a: true, b: true });
   });
 
+  it("se a primeira mudança termina depois da segunda, nenhuma volta atrás e a tela acaba igual ao servidor", async () => {
+    const server = fakeServer();
+    await mount();
+    fireEvent.click(screen.getByRole("switch", { name: A }));
+    fireEvent.click(screen.getByRole("switch", { name: B }));
+
+    server.apply(server.pending[1]);
+    await settle();
+    expect([isOn(A), isOn(B)]).toEqual([true, true]);
+
+    // Enquanto isso, outra pessoa desliga B.
+    server.state.b = false;
+    server.apply(server.pending[0]);
+    await settle();
+    expect([isOn(A), isOn(B)]).toEqual([true, false]);
+  });
+
+  it("uma falha aparece na hora, mesmo com outra mudança sem resposta", async () => {
+    const server = fakeServer();
+    await mount();
+    fireEvent.click(screen.getByRole("switch", { name: A }));
+    fireEvent.click(screen.getByRole("switch", { name: B }));
+
+    server.pending[1].resolve(json(503, { detail: "não deu" }));
+    await settle();
+    expect(isOn(B)).toBe(false);
+
+    server.apply(server.pending[0]);
+    await settle();
+    expect([isOn(A), isOn(B)]).toEqual([true, false]);
+  });
+
+  it("se a primeira falha depois de a segunda terminar, só ela volta atrás", async () => {
+    const server = fakeServer();
+    await mount();
+    fireEvent.click(screen.getByRole("switch", { name: A }));
+    fireEvent.click(screen.getByRole("switch", { name: B }));
+
+    server.apply(server.pending[1]);
+    await settle();
+    server.pending[0].resolve(json(503, { detail: "não deu" }));
+    await settle();
+    expect([isOn(A), isOn(B)]).toEqual([false, true]);
+  });
+
   it("ligar e desligar a mesma flag com o segundo PATCH caindo na rede mostra o que está no servidor", async () => {
     const server = fakeServer();
     await mount();
