@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -13,13 +13,13 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-function Page() {
+function Page({ slow = false }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button onClick={() => setOpen(true)}>Apagar flag</button>
       <Dialog open={open} onClose={() => setOpen(false)} title="Apagar flag?">
-        <button onClick={() => setOpen(false)}>Cancelar</button>
+        <button onClick={() => (slow ? setTimeout(() => setOpen(false)) : setOpen(false))}>Cancelar</button>
       </Dialog>
     </>
   );
@@ -35,5 +35,15 @@ describe("Dialog", () => {
 
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Apagar flag" }));
+  });
+
+  it("ao fechar com a resposta de um pedido, o foco volta junto, sem passar pelo começo da página", async () => {
+    render(<Page slow />);
+    await userEvent.click(screen.getByRole("button", { name: "Apagar flag" }));
+    const focused = new Promise((resolve) => new MutationObserver(() => resolve(document.activeElement)).observe(document.body, { childList: true, subtree: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    // O waitFor sai do act(), que rodaria os efeitos na hora: no navegador eles podem esperar.
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await focused).toBe(screen.getByRole("button", { name: "Apagar flag" }));
   });
 });
