@@ -23,8 +23,9 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  * <p>Ao desligar, fecha todos antes de o servidor web esperar as requisições em andamento: um stream
  * nunca termina sozinho e seguraria o desligamento até o limite de 30 s.
  *
- * <p>Os avisos rodam depois do commit, na thread de quem fez a mudança: falha num stream nunca pode
- * virar erro na resposta da API admin, por isso todo envio engole e registra a própria exceção.
+ * <p>Cada envio roda na própria thread virtual: um cliente que parou de ler trava o envio até o container
+ * desistir dele, e isso não pode segurar quem fez a mudança nem os outros clientes. Por isso os avisos podem
+ * chegar fora de ordem, e o SDK compara a versão com a que já tem.
  */
 @Component
 public class StreamRegistry implements SmartLifecycle {
@@ -57,8 +58,8 @@ public class StreamRegistry implements SmartLifecycle {
 
     /**
      * Registra antes de ler a versão: uma mudança que entre no meio chega pelo aviso, então o cliente
-     * nunca fica parado numa versão velha. Avisos repetidos ou fora de ordem o SDK já ignora. O mesmo
-     * vale para a chave: trocada antes da leitura, dá 401; depois, o aviso já encontra este stream.
+     * nunca fica parado numa versão velha. O mesmo vale para a chave: trocada antes da leitura, dá 401;
+     * depois, o aviso já encontra este stream.
      */
     public SseEmitter open(SdkPrincipal sdk) {
         long environmentId = sdk.environmentId();
@@ -90,7 +91,7 @@ public class StreamRegistry implements SmartLifecycle {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onRulesetChanged(RulesetChangedEvent event) {
         for (SseEmitter emitter : snapshot(event.environmentId())) {
-            sendVersion(event.environmentId(), emitter, event.version());
+            Thread.startVirtualThread(() -> sendVersion(event.environmentId(), emitter, event.version()));
         }
     }
 
@@ -104,11 +105,15 @@ public class StreamRegistry implements SmartLifecycle {
         Set<SseEmitter> group = streams.remove(environmentId);
         if (group == null) return;
         for (SseEmitter emitter : group) {
-            try {
-                emitter.complete();
-            } catch (RuntimeException e) {
-                log.debug("Stream do ambiente {} já estava fechado", environmentId, e);
-            }
+            Thread.startVirtualThread(() -> close(environmentId, emitter));
+        }
+    }
+
+    private static void close(long environmentId, SseEmitter emitter) {
+        try {
+            emitter.complete();
+        } catch (RuntimeException e) {
+            log.debug("Stream do ambiente {} já estava fechado", environmentId, e);
         }
     }
 
@@ -116,7 +121,7 @@ public class StreamRegistry implements SmartLifecycle {
     void heartbeat() {
         for (Long environmentId : List.copyOf(streams.keySet())) {
             for (SseEmitter emitter : snapshot(environmentId)) {
-                send(environmentId, emitter, SseEmitter.event().comment("ping"));
+                Thread.startVirtualThread(() -> send(environmentId, emitter, SseEmitter.event().comment("ping")));
             }
         }
     }

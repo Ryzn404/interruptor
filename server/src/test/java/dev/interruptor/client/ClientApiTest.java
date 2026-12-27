@@ -1,6 +1,7 @@
 package dev.interruptor.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 
@@ -147,7 +148,8 @@ class ClientApiTest extends ApiTestSupport {
 
         patchConfig(admin, project, "novo-checkout", "production", "{\"enabled\":false}");
 
-        assertThat(stream.getResponse().getContentAsString()).contains("{\"version\":" + (version + 1) + "}");
+        await().untilAsserted(() ->
+                assertThat(stream.getResponse().getContentAsString()).contains("{\"version\":" + (version + 1) + "}"));
     }
 
     @Test
