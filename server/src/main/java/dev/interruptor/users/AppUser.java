@@ -1,5 +1,6 @@
 package dev.interruptor.users;
 
+import dev.interruptor.common.Timestamps;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -40,7 +41,7 @@ public class AppUser {
         this.username = username;
         this.passwordHash = passwordHash;
         this.role = role;
-        this.createdAt = Instant.now();
+        this.createdAt = Timestamps.now();
     }
 
     public Long getId() {

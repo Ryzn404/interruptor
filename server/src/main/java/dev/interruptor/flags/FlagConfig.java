@@ -1,5 +1,6 @@
 package dev.interruptor.flags;
 
+import dev.interruptor.common.Timestamps;
 import dev.interruptor.evaluation.FlagDefinition;
 import dev.interruptor.evaluation.Rule;
 import dev.interruptor.projects.Environment;
@@ -58,7 +59,7 @@ public class FlagConfig {
         config.environment = environment;
         config.rolloutPercentage = 100;
         config.rules = List.of();
-        config.updatedAt = Instant.now();
+        config.updatedAt = Timestamps.now();
         return config;
     }
 
@@ -70,7 +71,7 @@ public class FlagConfig {
     }
 
     void touch() {
-        this.updatedAt = Instant.now();
+        this.updatedAt = Timestamps.now();
     }
 
     public FlagDefinition toDefinition() {

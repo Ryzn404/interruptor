@@ -1,5 +1,6 @@
 package dev.interruptor.flags;
 
+import dev.interruptor.common.Timestamps;
 import dev.interruptor.projects.Project;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -43,7 +44,7 @@ public class Flag {
         this.key = key;
         this.name = name;
         this.description = description;
-        this.createdAt = Instant.now();
+        this.createdAt = Timestamps.now();
     }
 
     public Long getId() {

@@ -25,6 +25,20 @@ class FlagApiTest extends ApiTestSupport {
                 .hasPathSatisfying("$.environments.staging.rules", v -> assertThat(v).asInstanceOf(LIST).isEmpty());
     }
 
+    /** O banco guarda microssegundos, e o relógio do Java dá mais que isso. */
+    @Test
+    void writingReturnsTheSameDatesAsReading() {
+        String admin = adminToken();
+        String project = createProject(admin);
+        String flag = "/api/admin/projects/{p}/flags/{f}";
+
+        String created = body(createFlag(admin, project, "novo-checkout"));
+        assertThat(created).isEqualTo(body(get(admin, flag, project, "novo-checkout")));
+
+        String changed = body(patchConfig(admin, project, "novo-checkout", "production", "{\"enabled\":true}"));
+        assertThat(changed).isEqualTo(body(get(admin, flag, project, "novo-checkout")));
+    }
+
     @Test
     void duplicateFlagKeyReturns409() {
         String admin = adminToken();

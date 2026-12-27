@@ -1,5 +1,6 @@
 package dev.interruptor.projects;
 
+import dev.interruptor.common.Timestamps;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -30,7 +31,7 @@ public class Project {
     public Project(String key, String name) {
         this.key = key;
         this.name = name;
-        this.createdAt = Instant.now();
+        this.createdAt = Timestamps.now();
     }
 
     public Long getId() {

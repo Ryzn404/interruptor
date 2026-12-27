@@ -1,5 +1,6 @@
 package dev.interruptor.audit;
 
+import dev.interruptor.common.Timestamps;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -59,7 +60,7 @@ public class AuditEvent {
         this.action = action;
         this.beforeState = beforeState;
         this.afterState = afterState;
-        this.createdAt = Instant.now();
+        this.createdAt = Timestamps.now();
     }
 
     public Long getId() {

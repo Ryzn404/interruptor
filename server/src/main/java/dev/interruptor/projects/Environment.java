@@ -1,5 +1,6 @@
 package dev.interruptor.projects;
 
+import dev.interruptor.common.Timestamps;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -54,7 +55,7 @@ public class Environment {
         this.sdkKey = sdkKey;
         this.sortOrder = sortOrder;
         this.rulesetVersion = 1;
-        this.createdAt = Instant.now();
+        this.createdAt = Timestamps.now();
     }
 
     public Long getId() {
