@@ -85,7 +85,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             value={project ?? ""}
             onChange={(e) => openProject(e.target.value)}
             disabled={!projects?.length}
-            className="mt-1 block w-full rounded-md border border-slate-300 bg-white px-2 py-2 text-sm focus-visible:outline-2 focus-visible:outline-emerald-600"
+            className="mt-1 block w-full rounded-md border border-slate-300 bg-white px-2 py-2 text-sm pointer-coarse:text-base focus-visible:outline-2 focus-visible:outline-emerald-600"
           >
             {unknown && <option value="">Escolha um projeto</option>}
             {projects?.map((p) => (
