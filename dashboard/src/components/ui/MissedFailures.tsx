@@ -43,15 +43,17 @@ export function MissedFailures({ children }: { children: ReactNode }) {
 
 /**
  * Enquanto está na tela, o componente mostra a própria falha, e `showing` diz qual é. Ela vai para o aviso do topo se
- * chega depois que ele saiu, pela função devolvida, ou se mal tinha aparecido: a troca de página podia já estar a caminho.
+ * chega depois que ele saiu ou se mal tinha aparecido: a troca de página podia já estar a caminho. A função devolvida
+ * recebe cada falha, porque nem toda chega a aparecer: o React não para de desenhar a próxima página por causa dela.
  */
 export function useMissedFailure(showing: string | null) {
   const report = use(Report);
   const onScreen = useOnScreen();
   const last = useRef<{ failure: string; since: number } | null>(null);
+  // Sem dependências: a falha que o componente decidiu não mostrar também não vai para o topo.
   useLayoutEffect(() => {
-    last.current = showing ? { failure: showing, since: Date.now() } : null;
-  }, [showing]);
+    if (last.current?.failure !== showing) last.current = showing ? { failure: showing, since: Date.now() } : null;
+  });
   useLayoutEffect(
     () => () => {
       if (last.current && Date.now() - last.current.since < SEEN_MS) report(last.current.failure);
@@ -59,6 +61,7 @@ export function useMissedFailure(showing: string | null) {
     [report],
   );
   return (failure: string) => {
-    if (!onScreen.current) report(failure);
+    if (onScreen.current) last.current = { failure, since: Date.now() };
+    else report(failure);
   };
 }

@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useEffect } from "react";
+import { startTransition, useEffect, useState } from "react";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { useMissedFailure } from "@/components/ui/MissedFailures";
@@ -56,9 +56,13 @@ describe("AppLayout", () => {
   it("as falhas de uma tela que já saiu ficam na próxima até serem fechadas, e o foco não se perde", async () => {
     let missed!: (failure: string) => void;
     function Asking() {
+      const [, setFailure] = useState("");
       const report = useMissedFailure(null);
       useEffect(() => {
-        missed = report;
+        missed = (failure) => {
+          setFailure(failure);
+          report(failure);
+        };
       });
       return null;
     }
@@ -73,6 +77,46 @@ describe("AppLayout", () => {
     await userEvent.click(screen.getByRole("button", { name: "Fechar" }));
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByRole("main").contains(document.activeElement)).toBe(true);
+  });
+
+  it("a falha que chega com a próxima página já sendo desenhada aparece nela", async () => {
+    let fail!: () => void;
+    const request = new Promise<void>((_, reject) => (fail = () => reject(new Error())));
+    function Asking() {
+      const [failure, setFailure] = useState<string | null>(null);
+      const missed = useMissedFailure(failure);
+      useEffect(() => {
+        request.catch(() => {
+          setFailure("não deu");
+          missed("não deu");
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, []);
+      return null;
+    }
+    // Página demorada: o React para no meio para atender o navegador, e é aí que a falha chega.
+    const drawSlowly = () => {
+      for (const end = performance.now() + 20; performance.now() < end; );
+      fail();
+    };
+    function Next() {
+      drawSlowly();
+      return <p>outra página</p>;
+    }
+    function Pages() {
+      const [next, setNext] = useState(false);
+      return (
+        <>
+          <button onClick={() => startTransition(() => setNext(true))}>Trocar</button>
+          {next ? <Next /> : <Asking />}
+        </>
+      );
+    }
+    renderLayout(<Pages />);
+    // Sem `act`, que desenharia a página de uma vez.
+    screen.getByRole("button", { name: "Trocar" }).click();
+    await screen.findByText("outra página");
+    expect(screen.getByRole("alert").textContent).toBe("não deu");
   });
 
   it("Sair vai para o login quando o servidor apaga a sessão", async () => {
