@@ -42,6 +42,7 @@ function Checkout({ user }: { user: { id: string; country: string } }) {
 
 No navegador, a aba escondida solta o stream e fica no polling; ao voltar, reconecta na hora.
 Entre as janelas visíveis do mesmo site, até quatro ficam com o stream, e as outras, no polling.
-Assim, muitas janelas abertas não esgotam as 6 conexões por endereço do HTTP/1.1.
+Assim, muitas janelas abertas não esgotam as 6 conexões por endereço do HTTP/1.1. Esse limite usa a Web Locks API,
+que só existe em HTTPS ou no localhost.
 
 Build com `tsup` (ESM + CJS + tipos). Pronto para `npm publish`, mas não publicado.

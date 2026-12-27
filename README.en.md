@@ -157,9 +157,9 @@ What happens underneath, in `sdk-js/src/client.ts`:
 
 | Part | Tests | Tools |
 |---|---|---|
-| Server | 192 | JUnit 5, AssertJ, MockMvc, H2 |
-| SDK | 110 | Vitest, fake fetch and fake timers |
-| Dashboard | 190 | Vitest + Testing Library |
+| Server | 196 | JUnit 5, AssertJ, MockMvc, H2 |
+| SDK | 113 | Vitest, fake fetch and fake timers |
+| Dashboard | 204 | Vitest + Testing Library |
 
 ```bash
 cd server && ./mvnw test
@@ -214,7 +214,7 @@ npm run start -w dashboard
 - `NEXT_PUBLIC_INTERRUPTOR_API_URL`: the public server URL, used by the Playground in the browser.
 - `INTERRUPTOR_PROXY_SECRET`: optional, 32+ random characters, same value on the server. Set it only if a proxy in front of the dashboard writes the visitor's address at the end of `X-Forwarded-For`. Without it, the limit on wrong passwords counts all dashboard visitors as one address.
 
-Serve the dashboard over HTTPS: in production the session cookie is `Secure`, and outside localhost browsers do not keep it over plain HTTP.
+Serve the dashboard over HTTPS: in production the session cookie is `Secure`, and browsers do not keep it over plain HTTP. Only localhost is an exception, and not in Safari.
 
 **SDK.** When you want to publish: `npm run build:sdk`, then `npm publish -w interruptor-sdk`.
 

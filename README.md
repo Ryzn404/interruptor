@@ -155,9 +155,9 @@ O que acontece por baixo, em `sdk-js/src/client.ts`:
 
 | Parte | Testes | Ferramentas |
 |---|---|---|
-| Servidor | 192 | JUnit 5, AssertJ, MockMvc, H2 |
-| SDK | 110 | Vitest, fetch falso e timers falsos |
-| Painel | 190 | Vitest + Testing Library |
+| Servidor | 196 | JUnit 5, AssertJ, MockMvc, H2 |
+| SDK | 113 | Vitest, fetch falso e timers falsos |
+| Painel | 204 | Vitest + Testing Library |
 
 ```bash
 cd server && ./mvnw test
@@ -212,7 +212,7 @@ npm run start -w dashboard
 - `NEXT_PUBLIC_INTERRUPTOR_API_URL`: URL pública do servidor, usada pelo Playground no navegador.
 - `INTERRUPTOR_PROXY_SECRET`: opcional, 32+ caracteres aleatórios, o mesmo valor no servidor. Defina só se um proxy na frente do painel escrever o endereço do visitante no fim de `X-Forwarded-For`. Sem ele, o limite de senhas erradas conta os visitantes do painel como um só endereço.
 
-Sirva o painel por HTTPS: em produção o cookie da sessão é `Secure`, e fora do localhost o navegador não o guarda em HTTP.
+Sirva o painel por HTTPS: em produção o cookie da sessão é `Secure`, e em HTTP o navegador não o guarda. Só o localhost é exceção, e no Safari nem ele.
 
 **SDK.** Quando quiser publicar: `npm run build:sdk` e depois `npm publish -w interruptor-sdk`.
 
