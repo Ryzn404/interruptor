@@ -453,6 +453,66 @@ describe('createClient', () => {
     });
   });
 
+  describe('com muitas janelas abertas', () => {
+    const inUse = new Set<string>();
+    /** O navegador empresta cada trava a uma janela por vez, até a promessa dela terminar. */
+    const locks = {
+      async request(name: string, _options: unknown, use: (lock: object | null) => unknown) {
+        if (inUse.has(name)) return use(null);
+        inUse.add(name);
+        try {
+          return await use({ name });
+        } finally {
+          inUse.delete(name);
+        }
+      },
+    };
+    const open = async (server: ReturnType<typeof fakeServer>, count: number) => {
+      const windows = Array.from({ length: count }, () => start(server, { pollIntervalMs: 5000 }));
+      await Promise.all(windows.map((w) => w.ready()));
+      await settle();
+      return windows;
+    };
+
+    beforeEach(() => {
+      inUse.clear();
+      vi.stubGlobal('navigator', { locks });
+    });
+    afterEach(() => void vi.unstubAllGlobals());
+
+    it('no navegador, quatro ficam com o stream; as outras ficam no polling e herdam a vaga de quem fecha', async () => {
+      vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
+      const server = fakeServer(ruleset(1, [flag('novo-checkout')]));
+      const windows = await open(server, 5);
+      expect(server.count(STREAM)).toBe(4);
+
+      server.state.ruleset = ruleset(2, [flag('novo-checkout', { enabled: false })]);
+      await vi.advanceTimersByTimeAsync(5000);
+      await settle();
+      expect(windows[4]?.getRuleset()?.version).toBe(2);
+      expect(server.count(STREAM)).toBe(4);
+
+      windows[0]?.close();
+      await vi.advanceTimersByTimeAsync(5000);
+      await settle();
+      expect(server.count(STREAM)).toBe(5);
+    });
+
+    it('se o navegador nega a trava, a janela fica com o stream', async () => {
+      vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
+      vi.stubGlobal('navigator', { locks: { request: () => Promise.reject(new DOMException('negada', 'SecurityError')) } });
+      const server = fakeServer(ruleset(1, []));
+      await open(server, 1);
+      expect(server.count(STREAM)).toBe(1);
+    });
+
+    it('no Node, que também tem navigator.locks, não há limite', async () => {
+      const server = fakeServer(ruleset(1, []));
+      await open(server, 5);
+      expect(server.count(STREAM)).toBe(5);
+    });
+  });
+
   it('sorteia a espera entre metade e o total, para os clientes não voltarem todos juntos', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     const server = fakeServer(ruleset(1, []));

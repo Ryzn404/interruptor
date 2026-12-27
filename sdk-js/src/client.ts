@@ -52,6 +52,8 @@ const MAX_BACKOFF_MS = 30_000;
 const REQUEST_TIMEOUT_MS = 10_000;
 /** O servidor manda um comentário a cada 20 s. Sem nenhum byte por este tempo, a conexão morreu. */
 const STREAM_IDLE_MS = 50_000;
+/** Janelas do navegador com stream ao mesmo tempo. Em HTTP/1.1 ele só abre 6 conexões por endereço, e as buscas precisam das outras. */
+const MAX_LIVE_WINDOWS = 4;
 
 interface Deferred {
   promise: Promise<void>;
@@ -80,6 +82,26 @@ function changedKeys(previous: Ruleset | undefined, next: Ruleset): string[] {
 
 /** Entre metade e o total: se o servidor reinicia, os clientes não voltam todos no mesmo instante. */
 const jitter = (ms: number) => ms * (0.5 + Math.random() / 2);
+
+/**
+ * Reserva uma das vagas de stream do navegador e devolve como soltá-la, ou `undefined` se estão todas em uso.
+ * O Node também tem `navigator.locks`, mas não tem limite de conexões.
+ */
+async function reserveStream(baseUrl: string): Promise<(() => void) | undefined> {
+  const unlimited = () => undefined;
+  if (typeof document === 'undefined' || !navigator.locks) return unlimited;
+  for (let i = 0; i < MAX_LIVE_WINDOWS; i++) {
+    const release = await new Promise<(() => void) | undefined>((resolve) => {
+      navigator.locks
+        .request(`interruptor-stream-${i} ${baseUrl}`, { ifAvailable: true }, (lock) =>
+          lock ? new Promise<void>((done) => resolve(() => done())) : resolve(undefined),
+        )
+        .catch(() => resolve(unlimited));
+    });
+    if (release) return release;
+  }
+  return undefined;
+}
 
 const isAuthError = (error: unknown) =>
   error instanceof InterruptorError && (error.status === 401 || error.status === 403);
@@ -250,6 +272,8 @@ export function createClient(options: ClientOptions): InterruptorClient {
     });
   }
 
+  const hidden = () => page?.visibilityState === 'hidden';
+
   /** A aba foi escondida ou voltou. Depois do close(), não resolve mais. */
   function visibilityChange(): Promise<void> {
     return new Promise((resolve) => {
@@ -258,14 +282,23 @@ export function createClient(options: ClientOptions): InterruptorClient {
   }
 
   /**
-   * Aba escondida não fica com o stream: em HTTP/1.1 o navegador só abre 6 conexões por endereço, e a
-   * sétima aba ficaria sem flags. O polling continua, e o stream volta junto com a aba.
+   * Aba escondida não fica com o stream: ela não precisa da mudança na hora, e a conexão faz falta às outras.
+   * O polling continua, e o stream volta junto com a aba. Sem vaga, a janela também fica no polling.
    */
   async function stream(): Promise<void> {
     let backoff = INITIAL_BACKOFF_MS;
     while (!closed) {
-      if (page?.visibilityState === 'hidden') {
+      if (hidden()) {
         await visibilityChange();
+        continue;
+      }
+      const release = await reserveStream(baseUrl);
+      if (closed || hidden()) {
+        release?.();
+        continue;
+      }
+      if (!release) {
+        await wait(pollIntervalMs);
         continue;
       }
       let paused = false;
@@ -313,6 +346,7 @@ export function createClient(options: ClientOptions): InterruptorClient {
         }
       } finally {
         page?.removeEventListener('visibilitychange', pause);
+        release();
         limit.done();
         connected = false;
       }
