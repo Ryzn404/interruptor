@@ -17,9 +17,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class UserService implements UserDetailsService {
 
-    /** O bcrypt só usa os primeiros 72 bytes; letra com acento ocupa 2 e emoji, 4. */
-    private static final int MAX_PASSWORD_BYTES = 72;
-
     record UserSnapshot(String username, Role role) {}
 
     private final AppUserRepository users;
@@ -30,6 +27,11 @@ public class UserService implements UserDetailsService {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.audit = audit;
+    }
+
+    /** O bcrypt ignora o que passa de 72 bytes; letra com acento ocupa 2 e emoji, 4. */
+    public static boolean tooLongForBcrypt(String password) {
+        return password.getBytes(StandardCharsets.UTF_8).length > 72;
     }
 
     @Override
@@ -48,7 +50,7 @@ public class UserService implements UserDetailsService {
         if (users.existsByUsername(username)) {
             throw new ConflictException("Já existe um usuário com o nome " + username + ".");
         }
-        if (rawPassword.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+        if (tooLongForBcrypt(rawPassword)) {
             throw new BadRequestException("password: passa de 72 bytes (letra com acento conta 2 e emoji, 4). Use uma senha menor.");
         }
         AppUser user = users.save(new AppUser(username, passwordEncoder.encode(rawPassword), role));

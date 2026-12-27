@@ -30,6 +30,21 @@ class AuthApiTest extends ApiTestSupport {
                 .bodyJson().extractingPath("$.detail").isEqualTo("Usuário ou senha inválidos.");
     }
 
+    /** O bcrypt ignora o que passa de 72 bytes: a senha certa com qualquer coisa no fim também entrava. */
+    @Test
+    void theRightPasswordWithExtraLettersReturns401() {
+        String username = unique("longa");
+        String password = "a".repeat(72);
+        assertThat(mvc.post().uri("/api/admin/users").header(HttpHeaders.AUTHORIZATION, bearer(adminToken()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"%s\",\"password\":\"%s\",\"role\":\"VIEWER\"}".formatted(username, password)))
+                .hasStatus(HttpStatus.CREATED);
+
+        assertThat(login(username, password)).hasStatus(HttpStatus.OK);
+        assertThat(login(username, password + "b")).hasStatus(HttpStatus.UNAUTHORIZED)
+                .bodyJson().extractingPath("$.detail").isEqualTo("Usuário ou senha inválidos.");
+    }
+
     /** O PostgreSQL recusa o caractere nulo: sem esta checagem, qualquer um provocaria um erro 500. */
     @Test
     void aUsernameWithAControlCharacterDoesNotReachTheDatabase() {
