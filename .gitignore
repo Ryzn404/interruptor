@@ -20,7 +20,3 @@ server/data/
 .vscode/
 .DS_Store
 *.log
-
-# Rascunho dos agentes
-.superpowers/
-.claude/
