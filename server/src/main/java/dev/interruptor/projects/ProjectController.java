@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -43,7 +44,9 @@ class ProjectController {
 
     @GetMapping
     List<ProjectResponse> list() {
-        return projects.list().stream().map(this::response).toList();
+        List<Project> all = projects.list();
+        Map<Long, List<Environment>> environments = projects.environmentsByProject();
+        return all.stream().map(p -> response(p, environments.getOrDefault(p.getId(), List.of()))).toList();
     }
 
     @PostMapping
@@ -69,9 +72,11 @@ class ProjectController {
     }
 
     private ProjectResponse response(Project project) {
-        List<EnvironmentSummary> environments = projects.environments(project).stream()
-                .map(e -> new EnvironmentSummary(e.getKey(), e.getName()))
-                .toList();
-        return new ProjectResponse(project.getKey(), project.getName(), project.getCreatedAt(), environments);
+        return response(project, projects.environments(project));
+    }
+
+    private static ProjectResponse response(Project project, List<Environment> environments) {
+        return new ProjectResponse(project.getKey(), project.getName(), project.getCreatedAt(),
+                environments.stream().map(e -> new EnvironmentSummary(e.getKey(), e.getName())).toList());
     }
 }

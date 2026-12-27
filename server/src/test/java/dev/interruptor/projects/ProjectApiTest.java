@@ -4,13 +4,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
 import dev.interruptor.support.ApiTestSupport;
+import jakarta.persistence.EntityManagerFactory;
 import java.util.List;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 
 class ProjectApiTest extends ApiTestSupport {
+
+    @Autowired
+    private EntityManagerFactory entityManagers;
 
     @Test
     void creatingAProjectCreatesThreeEnvironmentsWithDistinctSdkKeys() {
@@ -26,6 +33,26 @@ class ProjectApiTest extends ApiTestSupport {
         assertThat(keys).hasSize(3).doesNotHaveDuplicates();
         assertThat(keys.get(2)).startsWith("int-production-").hasSize("int-production-".length() + 32);
         assertThat(JsonPath.<List<Integer>>read(environments, "$[*].version")).containsOnly(1);
+    }
+
+    @Test
+    void listingManyProjectsRunsAsManyQueriesAsListingFew() {
+        String admin = adminToken();
+        createProject(admin);
+        long few = queriesToList(admin);
+        for (int i = 0; i < 3; i++) createProject(admin);
+
+        assertThat(queriesToList(admin)).isEqualTo(few);
+        assertThat(get(admin, "/api/admin/projects")).bodyJson()
+                .extractingPath("$[*].environments.length()").asArray().contains(3);
+    }
+
+    private long queriesToList(String admin) {
+        Statistics statistics = entityManagers.unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        long before = statistics.getPrepareStatementCount();
+        get(admin, "/api/admin/projects");
+        return statistics.getPrepareStatementCount() - before;
     }
 
     @Test

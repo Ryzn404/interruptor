@@ -10,6 +10,7 @@ import dev.interruptor.flags.FlagConfigRepository;
 import dev.interruptor.flags.FlagRepository;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -103,6 +104,12 @@ public class ProjectService {
     @Transactional(readOnly = true)
     public List<Environment> environments(Project project) {
         return environments.findByProjectIdOrderBySortOrderAsc(project.getId());
+    }
+
+    /** Os ambientes de todos os projetos, pelo id do projeto: a lista não faz uma consulta para cada um. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<Environment>> environmentsByProject() {
+        return environments.findAllInOrder().stream().collect(Collectors.groupingBy(e -> e.getProject().getId()));
     }
 
     @Transactional(readOnly = true)

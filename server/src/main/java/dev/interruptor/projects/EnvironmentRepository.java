@@ -11,6 +11,9 @@ public interface EnvironmentRepository extends JpaRepository<Environment, Long> 
 
     List<Environment> findByProjectIdOrderBySortOrderAsc(Long projectId);
 
+    @Query("select e from Environment e join fetch e.project order by e.sortOrder")
+    List<Environment> findAllInOrder();
+
     Optional<Environment> findByProjectIdAndKey(Long projectId, String key);
 
     /** Só os ids, sem carregar as entidades: o projeto é apagado logo depois, em cascata no banco. */
