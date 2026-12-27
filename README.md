@@ -157,7 +157,7 @@ O que acontece por baixo, em `sdk-js/src/client.ts`:
 |---|---|---|
 | Servidor | 196 | JUnit 5, AssertJ, MockMvc, H2 |
 | SDK | 113 | Vitest, fetch falso e timers falsos |
-| Painel | 204 | Vitest + Testing Library |
+| Painel | 205 | Vitest + Testing Library |
 
 ```bash
 cd server && ./mvnw test

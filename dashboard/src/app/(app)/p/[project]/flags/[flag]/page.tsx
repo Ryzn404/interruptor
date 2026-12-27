@@ -106,6 +106,7 @@ export default function FlagPage() {
             project={project}
             flag={flag}
             env={e}
+            open={e.key === env?.key}
             config={flag.environments[e.key]}
             canWrite={canWrite}
             draft={drafts[e.key] ?? NO_EDITS}
@@ -149,13 +150,15 @@ interface ConfigEditorProps {
   project: string;
   flag: Flag;
   env: EnvironmentSummary;
+  /** Se é o da aba aberta. Os outros ficam montados, para nada da edição se perder, mas escondidos. */
+  open: boolean;
   config: FlagConfig;
   canWrite: boolean;
   draft: Draft;
   setDraft: (next: (current: Draft) => Draft) => void;
 }
 
-function ConfigEditor({ project, flag, env, config, canWrite, draft, setDraft }: ConfigEditorProps) {
+function ConfigEditor({ project, flag, env, open, config, canWrite, draft, setDraft }: ConfigEditorProps) {
   const { mutate } = useSWRConfig();
   const panel = useRef<HTMLDivElement>(null);
   // Como o servidor estava quando a edição começou, para perceber a mudança de outra pessoa.
@@ -235,7 +238,8 @@ function ConfigEditor({ project, flag, env, config, canWrite, draft, setDraft }:
             {config.enabled ? "A flag está avaliando regras e rollout neste ambiente." : "Todos recebem false neste ambiente. O valor padrão só vale com a flag ligada."}
           </p>
         </div>
-        <FlagToggle project={project} flag={flag} env={env} canWrite={canWrite} />
+        {/* Escondido, ele mostraria a falha onde ninguém vê. Fora da tela, ela vai para o aviso do topo. */}
+        {open && <FlagToggle project={project} flag={flag} env={env} canWrite={canWrite} />}
       </section>
 
       <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">

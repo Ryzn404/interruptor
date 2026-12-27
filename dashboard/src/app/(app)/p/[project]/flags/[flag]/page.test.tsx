@@ -292,6 +292,17 @@ describe("página da flag", () => {
     expect(screen.getByRole("button", { name: "Produção" })).toBeTruthy();
   });
 
+  it("se a mudança falha com outro ambiente já aberto, o aviso aparece mesmo assim", async () => {
+    let release!: () => void;
+    backend({ config: {} }, { patchFails: true, patchGate: new Promise((r) => (release = r)) });
+    await mount();
+    fireEvent.click(screen.getByRole("switch", { name: "Flag A em Produção" }));
+    fireEvent.click(screen.getByRole("button", { name: "Desenvolvimento" }));
+    release();
+    await settle();
+    expect(screen.queryByRole("alert")?.textContent).toBe("Falha ao desligar a flag Flag A em Produção: fora do ar");
+  });
+
   it("seguir um link com uma edição não salva pede confirmação", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     backend({ config: {} });
